@@ -11,7 +11,7 @@
 <body>
 
   <header class="topbar">
-    <span class="brand"><span class="brand-mark">✳</span> Venueflow</span>
+    <a class="brand" href="/"><span class="brand-mark">✳</span> Venueflow</a>
 
     <div class="topbar-user">
       <span class="topbar-user-name"><%= user.display_name %></span>
@@ -22,6 +22,7 @@
   </header>
 
   <main class="page" data-event-id="<%= initialEventId || '' %>" data-floormap-id="<%= initialFloormapId || '' %>">
+    <a class="event-back" id="back-to-planner" href="/">← Back to event planner</a>
     <div class="page-header">
       <h1>Venue floor plan</h1>
       <div class="floormap-header-controls">
