@@ -3,6 +3,7 @@ const {
   createEvent,
   listEventsForUser,
   isEventOwner,
+  canAccessEvent,
   findAccessibleEvent,
   updateEventForUser,
   deleteEventForUser,
@@ -178,7 +179,7 @@ router.patch("/:id", async (req, res, next) => {
   }
 
   try {
-    if (!(await isEventOwner(req.params.id, req.user.id))) {
+    if (!(await canAccessEvent(req.params.id, req.user.id))) {
       return res.status(404).json({ errors: ["Event not found"] });
     }
 

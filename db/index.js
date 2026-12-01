@@ -291,7 +291,11 @@ async function updateEventForUser(eventId, userId, input) {
           expected_attendees = $9,
           status = COALESCE($10, status),
           updated_at = NOW()
-      WHERE id = $1 AND owner_user_id = $2
+      WHERE id = $1
+        AND (owner_user_id = $2 OR EXISTS (
+          SELECT 1 FROM event_members
+          WHERE event_members.event_id = events.id AND event_members.user_id = $2
+        ))
       RETURNING *
     `,
     [
@@ -719,6 +723,209 @@ async function deleteCustomObjectForUser(objectId, userId) {
   return result.rowCount > 0;
 }
 
+// Owners and teammates of an event can both manage its budget.
+function budgetAccessCondition(eventColumn, userParam) {
+  return `EXISTS (
+    SELECT 1 FROM events
+    WHERE events.id = ${eventColumn}
+      AND (events.owner_user_id = ${userParam} OR EXISTS (
+        SELECT 1 FROM event_members
+        WHERE event_members.event_id = events.id AND event_members.user_id = ${userParam}
+      ))
+  )`;
+}
+
+async function ensureDefaultBudgetScenario(eventId, userId) {
+  await pool.query(
+    `
+      INSERT INTO budget_scenarios (event_id, name, created_by_user_id)
+      SELECT $1, 'Main plan', $2
+      WHERE NOT EXISTS (SELECT 1 FROM budget_scenarios WHERE event_id = $1)
+    `,
+    [eventId, userId]
+  );
+}
+
+async function listBudgetScenarios(eventId) {
+  const result = await pool.query(
+    `
+      SELECT id, event_id, name, created_at
+      FROM budget_scenarios
+      WHERE event_id = $1
+      ORDER BY id
+    `,
+    [eventId]
+  );
+
+  return result.rows;
+}
+
+async function listBudgetItemsForEvent(eventId) {
+  const result = await pool.query(
+    `
+      SELECT budget_items.*
+      FROM budget_items
+      JOIN budget_scenarios ON budget_scenarios.id = budget_items.scenario_id
+      WHERE budget_scenarios.event_id = $1
+      ORDER BY budget_items.item_date NULLS LAST, budget_items.id
+    `,
+    [eventId]
+  );
+
+  return result.rows;
+}
+
+async function createBudgetScenario({ eventId, name, userId, copyFromScenarioId }) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const created = await client.query(
+      `
+        INSERT INTO budget_scenarios (event_id, name, created_by_user_id)
+        VALUES ($1, $2, $3)
+        RETURNING id, event_id, name, created_at
+      `,
+      [eventId, name.trim(), userId]
+    );
+    const scenario = created.rows[0];
+
+    if (copyFromScenarioId) {
+      await client.query(
+        `
+          INSERT INTO budget_items
+            (scenario_id, kind, category, description, projected_amount, actual_amount, item_date, created_by_user_id)
+          SELECT $1, kind, category, description, projected_amount, actual_amount, item_date, $4
+          FROM budget_items
+          JOIN budget_scenarios ON budget_scenarios.id = budget_items.scenario_id
+          WHERE budget_items.scenario_id = $2 AND budget_scenarios.event_id = $3
+        `,
+        [scenario.id, copyFromScenarioId, eventId, userId]
+      );
+    }
+
+    await client.query("COMMIT");
+    return scenario;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function findBudgetScenarioForUser(scenarioId, userId) {
+  const result = await pool.query(
+    `
+      SELECT id, event_id, name
+      FROM budget_scenarios
+      WHERE id = $1 AND ${budgetAccessCondition("budget_scenarios.event_id", "$2")}
+    `,
+    [scenarioId, userId]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function renameBudgetScenario(scenarioId, name) {
+  const result = await pool.query(
+    `
+      UPDATE budget_scenarios
+      SET name = $2, updated_at = NOW()
+      WHERE id = $1
+      RETURNING id, event_id, name, created_at
+    `,
+    [scenarioId, name.trim()]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function deleteBudgetScenario(scenarioId) {
+  const result = await pool.query(
+    `
+      DELETE FROM budget_scenarios
+      WHERE id = $1
+        AND (SELECT COUNT(*) FROM budget_scenarios AS others
+             WHERE others.event_id = budget_scenarios.event_id) > 1
+      RETURNING id
+    `,
+    [scenarioId]
+  );
+
+  return result.rowCount > 0;
+}
+
+async function createBudgetItem(scenarioId, input, userId) {
+  const result = await pool.query(
+    `
+      INSERT INTO budget_items
+        (scenario_id, kind, category, description, projected_amount, actual_amount, item_date, created_by_user_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      RETURNING *
+    `,
+    [
+      scenarioId,
+      input.kind,
+      input.category.trim(),
+      trimOrNull(input.description),
+      numberOrNull(input.projected_amount) ?? 0,
+      numberOrNull(input.actual_amount),
+      input.item_date || null,
+      userId
+    ]
+  );
+
+  return result.rows[0];
+}
+
+async function updateBudgetItemForUser(itemId, userId, input) {
+  const result = await pool.query(
+    `
+      UPDATE budget_items
+      SET kind = $3,
+          category = $4,
+          description = $5,
+          projected_amount = $6,
+          actual_amount = $7,
+          item_date = $8,
+          updated_at = NOW()
+      FROM budget_scenarios
+      WHERE budget_items.id = $1
+        AND budget_scenarios.id = budget_items.scenario_id
+        AND ${budgetAccessCondition("budget_scenarios.event_id", "$2")}
+      RETURNING budget_items.*
+    `,
+    [
+      itemId,
+      userId,
+      input.kind,
+      input.category.trim(),
+      trimOrNull(input.description),
+      numberOrNull(input.projected_amount) ?? 0,
+      numberOrNull(input.actual_amount),
+      input.item_date || null
+    ]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function deleteBudgetItemForUser(itemId, userId) {
+  const result = await pool.query(
+    `
+      DELETE FROM budget_items
+      USING budget_scenarios
+      WHERE budget_items.id = $1
+        AND budget_scenarios.id = budget_items.scenario_id
+        AND ${budgetAccessCondition("budget_scenarios.event_id", "$2")}
+      RETURNING budget_items.id
+    `,
+    [itemId, userId]
+  );
+
+  return result.rowCount > 0;
+}
+
 module.exports = {
   pool,
   initializeDatabase,
@@ -752,5 +959,15 @@ module.exports = {
   listFloormapObjects,
   linkObjectToFloormap,
   unlinkObjectFromFloormap,
-  deleteCustomObjectForUser
+  deleteCustomObjectForUser,
+  ensureDefaultBudgetScenario,
+  listBudgetScenarios,
+  listBudgetItemsForEvent,
+  createBudgetScenario,
+  findBudgetScenarioForUser,
+  renameBudgetScenario,
+  deleteBudgetScenario,
+  createBudgetItem,
+  updateBudgetItemForUser,
+  deleteBudgetItemForUser
 };

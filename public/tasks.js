@@ -182,6 +182,7 @@ export async function createTaskPanel(container) {
 
   function renderTasks() {
     updateOpenCount();
+    document.dispatchEvent(new CustomEvent("venueflow:tasks-changed", { detail: tasks }));
     const visibleTasks = activeTab === "assigned"
       ? tasks.filter((task) => Number(task.assignee_id) === currentUserId)
       : tasks;

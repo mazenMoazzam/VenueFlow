@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Budget · <%= event.name %> · VenueFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/forms.css" />
+    <link rel="stylesheet" href="/budget.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark">✳</span> Venueflow</a>
+
+      <div class="topbar-user">
+        <span class="topbar-user-name"><%= user.display_name %></span>
+        <form method="POST" action="/logout">
+          <button class="button-secondary" type="submit">Log out</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="page budget-page" id="budget-page" data-event-id="<%= event.id %>" data-currency="<%= event.currency || "USD" %>">
+      <a class="event-back" href="/">← Back to event planner</a>
+
+      <div class="budget-header">
+        <div>
+          <h1>Budget</h1>
+          <p class="budget-event-name"><%= event.name %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %></p>
+        </div>
+        <div class="budget-scenario-controls">
+          <label class="form-field">
+            <span>Scenario</span>
+            <select id="scenario-select"></select>
+          </label>
+          <button class="button button-secondary" id="new-scenario" type="button">New scenario</button>
+          <button class="button button-secondary" id="rename-scenario" type="button">Rename</button>
+          <button class="button button-secondary" id="delete-scenario" type="button">Delete</button>
+        </div>
+      </div>
+
+      <p class="budget-message" id="budget-message" role="status">Loading budget…</p>
+
+      <section class="budget-summary" id="budget-summary" aria-label="Budget totals" hidden></section>
+
+      <div class="budget-layout" id="budget-layout" hidden>
+        <section class="panel budget-items-panel" aria-labelledby="budget-items-title">
+          <h2 class="panel-title" id="budget-items-title">Line items</h2>
+
+          <form class="budget-item-form" id="budget-item-form" novalidate>
+            <ul class="form-errors" id="budget-item-errors" role="alert" hidden></ul>
+            <label class="form-field">
+              <span>Type</span>
+              <select name="kind">
+                <option value="expense">Expense</option>
+                <option value="revenue">Revenue</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Category</span>
+              <input name="category" list="budget-category-options" maxlength="60" placeholder="e.g. Food &amp; drink" required />
+            </label>
+            <label class="form-field budget-item-description">
+              <span>Description <em>(optional)</em></span>
+              <input name="description" maxlength="200" placeholder="e.g. Catering deposit" />
+            </label>
+            <label class="form-field">
+              <span>Projected</span>
+              <input name="projected_amount" type="number" min="0" step="0.01" placeholder="0.00" />
+            </label>
+            <label class="form-field">
+              <span>Actual <em>(optional)</em></span>
+              <input name="actual_amount" type="number" min="0" step="0.01" placeholder="—" />
+            </label>
+            <label class="form-field">
+              <span>Date <em>(optional)</em></span>
+              <input name="item_date" type="date" />
+            </label>
+            <div class="budget-item-actions">
+              <button class="button button-secondary" id="cancel-item-edit" type="button" hidden>Cancel</button>
+              <button class="button button-primary" id="save-item" type="submit">Add item</button>
+            </div>
+          </form>
+
+          <datalist id="budget-category-options">
+            <option value="Venue"></option>
+            <option value="Food &amp; drink"></option>
+            <option value="Staff"></option>
+            <option value="Entertainment"></option>
+            <option value="Decorations"></option>
+            <option value="Equipment"></option>
+            <option value="Marketing"></option>
+            <option value="Ticket sales"></option>
+            <option value="Sponsorships"></option>
+            <option value="Donations"></option>
+            <option value="Other"></option>
+          </datalist>
+
+          <div class="budget-table-wrap">
+            <table class="budget-table">
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Category</th>
+                  <th scope="col">Description</th>
+                  <th scope="col" class="is-number">Projected</th>
+                  <th scope="col" class="is-number">Actual</th>
+                  <th scope="col" class="is-number">Difference</th>
+                  <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody id="budget-items-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <aside class="budget-side">
+          <section class="panel" aria-labelledby="budget-categories-title">
+            <h2 class="panel-title" id="budget-categories-title">By category</h2>
+            <div id="budget-categories"></div>
+          </section>
+
+          <section class="panel" aria-labelledby="budget-timeline-title">
+            <h2 class="panel-title" id="budget-timeline-title">Over time</h2>
+            <div id="budget-timeline"></div>
+          </section>
+
+          <section class="panel" aria-labelledby="budget-compare-title">
+            <h2 class="panel-title" id="budget-compare-title">Compare scenarios</h2>
+            <div id="budget-compare"></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <dialog class="budget-dialog" id="scenario-dialog" aria-labelledby="scenario-dialog-title">
+      <form class="budget-dialog-form" id="scenario-form" method="dialog" novalidate>
+        <h2 id="scenario-dialog-title">New scenario</h2>
+        <ul class="form-errors" id="scenario-errors" role="alert" hidden></ul>
+        <label class="form-field">
+          <span>Name</span>
+          <input name="name" maxlength="80" placeholder="e.g. Low turnout" required />
+        </label>
+        <label class="form-field" id="scenario-copy-field">
+          <span>Start from</span>
+          <select name="copy_from_scenario_id"></select>
+        </label>
+        <div class="budget-dialog-actions">
+          <button class="button button-secondary" id="cancel-scenario" type="button">Cancel</button>
+          <button class="button button-primary" id="save-scenario" type="submit">Create</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/budget.js"></script>
+  </body>
+</html>
