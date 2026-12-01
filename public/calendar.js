@@ -138,6 +138,7 @@ export function createCalendar(container) {
           eventButton.dataset.eventId = event.id;
           eventButton.style.setProperty("--event-color", event.color);
           eventButton.setAttribute("aria-label", `Open ${event.name}, ${describeEventDay(event, cell.dataset.date)}`);
+          eventButton.title = event.name;
 
           const eventName = document.createElement("span");
           eventName.className = "calendar-event-title";
