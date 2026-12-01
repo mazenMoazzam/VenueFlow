@@ -5,7 +5,36 @@ const errorList = document.getElementById("form-errors");
 const submitButton = form.querySelector('button[type="submit"]');
 const dialog = document.getElementById("create-event-dialog");
 const formTitle = document.getElementById("create-event-title");
+const floorplanField = document.getElementById("create-event-floorplan-field");
+const floorplanSelect = document.getElementById("create-event-floorplan");
 let editingEventId = null;
+
+async function loadFloorplanTemplates() {
+  if (!floorplanSelect) return;
+  try {
+    const res = await fetch("/api/floormaps?template=true");
+    if (!res.ok) return;
+    const templates = await res.json();
+
+    floorplanSelect.innerHTML = `
+      <option value="">None for now</option>
+      <option value="blank">Blank floor plan (open editor)</option>
+    `;
+    if (templates.length > 0) {
+      const group = document.createElement("optgroup");
+      group.label = "From template";
+      templates.forEach((tpl) => {
+        const opt = document.createElement("option");
+        opt.value = String(tpl.id);
+        opt.textContent = tpl.name;
+        group.appendChild(opt);
+      });
+      floorplanSelect.appendChild(group);
+    }
+  } catch {
+    // Keep default options if template fetch fails
+  }
+}
 
 function resetFormMode() {
   editingEventId = null;
@@ -13,6 +42,8 @@ function resetFormMode() {
   clearErrors(errorList);
   formTitle.textContent = "Create event";
   submitButton.textContent = "Create event";
+  if (floorplanField) floorplanField.hidden = false;
+  loadFloorplanTemplates();
 }
 
 function localDateTimeValue(value) {
@@ -35,6 +66,13 @@ export function openEditEvent(event) {
   clearErrors(errorList);
   formTitle.textContent = "Edit event";
   submitButton.textContent = "Save changes";
+  if (floorplanField) {
+    floorplanField.hidden = Boolean(event.floorplan_id);
+    if (!event.floorplan_id) {
+      floorplanSelect.value = "";
+      loadFloorplanTemplates();
+    }
+  }
   dialog.showModal();
 }
 
@@ -105,6 +143,7 @@ function toIsoOrEmpty(localDateTime) {
 
 function readFormValues() {
   const values = Object.fromEntries(new FormData(form));
+  delete values.floorplan_choice;
   return {
     ...values,
     starts_at: toIsoOrEmpty(values.starts_at),
@@ -112,10 +151,34 @@ function readFormValues() {
   };
 }
 
+async function applyInitialFloorplan(eventBody, choice) {
+  if (!choice) return null;
+  if (choice === "blank") {
+    return `/floormap?eventId=${encodeURIComponent(eventBody.id)}`;
+  }
+
+  const tplRes = await fetch(`/api/floormaps/${encodeURIComponent(choice)}`);
+  if (tplRes.ok) {
+    const tpl = await tplRes.json();
+    await fetch("/api/floormaps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: `${eventBody.name} Floor Plan`,
+        is_template: false,
+        event_id: eventBody.id,
+        canvas_data: tpl.canvas_data
+      })
+    });
+  }
+  return `/floormap?eventId=${encodeURIComponent(eventBody.id)}`;
+}
+
 async function submitEvent(submission) {
   submission.preventDefault();
   submitButton.disabled = true;
   clearErrors(errorList);
+  const floorplanChoice = floorplanField && !floorplanField.hidden && floorplanSelect ? floorplanSelect.value : "";
 
   try {
     const response = await fetch(editingEventId ? `/api/events/${encodeURIComponent(editingEventId)}` : "/api/events", {
@@ -131,6 +194,13 @@ async function submitEvent(submission) {
     }
 
     if (dialog) {
+      if (floorplanChoice) {
+        const floormapUrl = await applyInitialFloorplan(body, floorplanChoice);
+        if (floormapUrl) {
+          window.location.href = floormapUrl;
+          return;
+        }
+      }
       sessionStorage.setItem("venueflow-event-result", JSON.stringify({
         id: body.id,
         name: body.name,

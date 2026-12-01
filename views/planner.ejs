@@ -22,8 +22,9 @@
     </header>
 
     <main class="page">
-      <div class="page-header">
+      <div class="page-header planner-page-header">
         <h1>Event planner</h1>
+        <a class="button-secondary" href="/floormap">Floor plan templates</a>
       </div>
 
       <div class="planner-layout">
@@ -152,6 +153,13 @@
           <label class="form-field"><span>Expected attendees <em>(optional)</em></span><input name="expected_attendees" type="number" min="1" step="1" /></label>
           <label class="form-field"><span>Budget (USD) <em>(optional)</em></span><input name="budget" type="number" min="0" step="0.01" /></label>
         </div>
+        <label class="form-field" id="create-event-floorplan-field">
+          <span>Floor plan <em>(optional)</em></span>
+          <select id="create-event-floorplan" name="floorplan_choice">
+            <option value="">None for now</option>
+            <option value="blank">Blank floor plan (open editor)</option>
+          </select>
+        </label>
         <div class="form-actions">
           <button class="button button-secondary dialog-cancel" type="button">Cancel</button>
           <button type="submit" class="button button-primary">Create event</button>

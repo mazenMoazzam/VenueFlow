@@ -512,7 +512,22 @@ body {
   font-weight: 500;
 }
 
+.planner-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.planner-page-header h1 {
+  margin: 0;
+}
+
 .button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 32px;
   padding: 0 12px;
   color: var(--color-text);
@@ -520,6 +535,9 @@ body {
   border: 1px solid var(--color-border);
   border-radius: 6px;
   font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
 }
 
