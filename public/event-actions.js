@@ -6,6 +6,9 @@ if (detailsDialog) {
   const deleteConfirmation = document.getElementById("event-delete-confirm");
   const detailsMessage = document.getElementById("event-details-message");
   const deleteMessage = document.getElementById("event-delete-message");
+  const sharedNote = document.getElementById("event-details-shared");
+  const editButton = document.getElementById("edit-event-from-details");
+  const deleteButton = document.getElementById("delete-event");
   let selectedEvent = null;
 
   function setText(id, value) {
@@ -44,6 +47,10 @@ if (detailsDialog) {
       setText("event-details-attendees", event.expected_attendees === null ? null : Number(event.expected_attendees).toLocaleString());
       setText("event-details-budget", event.budget === null ? null : new Intl.NumberFormat(undefined, { style: "currency", currency: event.currency || "USD" }).format(Number(event.budget)));
       setText("event-details-status", formatStatus(event.status));
+      sharedNote.textContent = `Shared with you by ${event.owner_name}. Only the owner can edit or delete this event.`;
+      sharedNote.hidden = event.is_owner;
+      editButton.hidden = !event.is_owner;
+      deleteButton.hidden = !event.is_owner;
       detailsMessage.hidden = true;
       detailsContent.hidden = false;
     } catch {
@@ -70,14 +77,14 @@ if (detailsDialog) {
     if (event.target === detailsDialog) closeDetails();
   });
 
-  document.getElementById("edit-event-from-details").addEventListener("click", () => {
-    if (!selectedEvent) return;
+  editButton.addEventListener("click", () => {
+    if (!selectedEvent?.is_owner) return;
     detailsDialog.close();
     openEditEvent(selectedEvent);
   });
 
-  document.getElementById("delete-event").addEventListener("click", () => {
-    if (!selectedEvent) return;
+  deleteButton.addEventListener("click", () => {
+    if (!selectedEvent?.is_owner) return;
     detailsContent.hidden = true;
     deleteMessage.hidden = true;
     deleteConfirmation.hidden = false;

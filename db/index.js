@@ -117,10 +117,17 @@ async function createEvent({
 async function listEventsForUser(userId) {
   const result = await pool.query(
     `
-      SELECT *
+      SELECT events.*,
+             (events.owner_user_id = $1) AS is_owner,
+             owner.display_name AS owner_name
       FROM events
-      WHERE owner_user_id = $1
-      ORDER BY starts_at
+      JOIN users AS owner ON owner.id = events.owner_user_id
+      WHERE events.owner_user_id = $1
+         OR EXISTS (
+           SELECT 1 FROM event_members
+           WHERE event_members.event_id = events.id AND event_members.user_id = $1
+         )
+      ORDER BY events.starts_at
     `,
     [userId]
   );
@@ -244,6 +251,26 @@ async function findEventForUser(eventId, userId) {
       SELECT *
       FROM events
       WHERE id = $1 AND owner_user_id = $2
+    `,
+    [eventId, userId]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function findAccessibleEvent(eventId, userId) {
+  const result = await pool.query(
+    `
+      SELECT events.*,
+             (events.owner_user_id = $2) AS is_owner,
+             owner.display_name AS owner_name
+      FROM events
+      JOIN users AS owner ON owner.id = events.owner_user_id
+      WHERE events.id = $1
+        AND (events.owner_user_id = $2 OR EXISTS (
+          SELECT 1 FROM event_members
+          WHERE event_members.event_id = events.id AND event_members.user_id = $2
+        ))
     `,
     [eventId, userId]
   );
@@ -541,6 +568,7 @@ module.exports = {
   addEventMember,
   removeEventMember,
   findEventForUser,
+  findAccessibleEvent,
   updateEventForUser,
   deleteEventForUser,
   createTask,

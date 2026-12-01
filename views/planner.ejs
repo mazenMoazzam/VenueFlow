@@ -60,6 +60,7 @@
                 <article class="event-card" data-event-id="<%= event.id %>" data-starts-at="<%= new Date(event.starts_at).toISOString() %>" data-ends-at="<%= event.ends_at ? new Date(event.ends_at).toISOString() : "" %>" data-budget="<%= event.budget === null ? "" : Number(event.budget) %>" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Open details for <%= event.name %>" style="--event-color: <%= eventColors[index % eventColors.length] %>">
                   <h3 class="event-card-title"><%= event.name %></h3>
                   <p class="event-card-date"><%= new Date(event.starts_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) %></p>
+                  <% if (!event.is_owner) { %><p class="event-card-shared">Shared by <%= event.owner_name %></p><% } %>
                   <div class="event-card-meta">
                     <span><%= new Date(event.starts_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) %><% if (event.ends_at) { %>–<%= new Date(event.ends_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) %><% } %></span>
                     <% if (event.location) { %><span class="event-card-location"><%= event.location %></span><% } %>
@@ -174,6 +175,7 @@
           <div><dt>Budget</dt><dd id="event-details-budget">—</dd></div>
           <div><dt>Status</dt><dd id="event-details-status">—</dd></div>
         </dl>
+        <p class="event-details-shared" id="event-details-shared" hidden></p>
         <div class="event-details-actions">
           <button class="button button-danger" id="delete-event" type="button">Delete event</button>
           <span class="event-details-action-spacer"></span>
