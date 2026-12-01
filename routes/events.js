@@ -3,7 +3,7 @@ const {
   createEvent,
   listEventsForUser,
   isEventOwner,
-  findEventForUser,
+  findAccessibleEvent,
   updateEventForUser,
   deleteEventForUser,
   listEventMembers,
@@ -154,11 +154,7 @@ router.get("/:id", async (req, res, next) => {
   }
 
   try {
-    if (!(await isEventOwner(req.params.id, req.user.id))) {
-      return res.status(404).json({ errors: ["Event not found"] });
-    }
-
-    const event = await findEventForUser(req.params.id, req.user.id);
+    const event = await findAccessibleEvent(req.params.id, req.user.id);
     if (!event) {
       return res.status(404).json({ errors: ["Event not found"] });
     }
