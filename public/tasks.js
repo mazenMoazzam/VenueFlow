@@ -1,48 +1,24 @@
 import { toDateKey } from "./calendar.js";
 import { showErrors, clearErrors } from "./form-errors.js";
 
-const dueDateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const dueDateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
+const eventColors = ["#2f5d46", "#ad7050", "#8673a1", "#4f8197", "#9a8038"];
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
     ...options,
-    headers: { "Content-Type": "application/json" }
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
   });
+  if (response.status === 204) return null;
   const body = await response.json();
-
-  if (!response.ok) {
-    throw new Error((body.errors || ["Something went wrong."]).join("\n"));
-  }
-
+  if (!response.ok) throw new Error((body.errors || ["Something went wrong."]).join("\n"));
   return body;
-}
-
-function parseDateKey(dateKey) {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
-function isOverdue(task) {
-  return !task.completed_at && task.due_date !== null && task.due_date < toDateKey(new Date());
-}
-
-function describeDueDate(task) {
-  if (!task.due_date) {
-    return "No due date";
-  }
-
-  const label = `Due ${dueDateFormat.format(parseDateKey(task.due_date))}`;
-  return isOverdue(task) ? `Overdue · ${label}` : label;
 }
 
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
-  if (className) {
-    element.className = className;
-  }
-  if (text !== undefined) {
-    element.textContent = text;
-  }
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
   return element;
 }
 
@@ -52,135 +28,352 @@ function createField(labelText, control) {
   return label;
 }
 
-function createTaskForm(events) {
-  const form = createElement("form", "task-form");
-  form.noValidate = true;
-
-  const errorList = createElement("ul", "form-errors");
-  errorList.setAttribute("role", "alert");
-  errorList.hidden = true;
-
-  const titleInput = createElement("input");
-  titleInput.name = "title";
-  titleInput.required = true;
-  titleInput.placeholder = "e.g. Book caterer";
-
-  const eventSelect = createElement("select");
-  eventSelect.name = "event_id";
-  eventSelect.append(
-    ...events.map((event) => {
-      const option = createElement("option", null, event.name);
-      option.value = event.id;
-      return option;
-    })
-  );
-
-  const dueDateInput = createElement("input");
-  dueDateInput.name = "due_date";
-  dueDateInput.type = "date";
-
-  const submitButton = createElement("button", "button button-primary", "Add task");
-  submitButton.type = "submit";
-
-  form.append(
-    errorList,
-    createField("Task", titleInput),
-    createField("Event", eventSelect),
-    createField("Due date", dueDateInput),
-    submitButton
-  );
-
-  return { form, errorList, submitButton, titleInput, dueDateInput };
+function dateLabel(dateKey) {
+  if (!dateKey) return "No due date";
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return dueDateFormat.format(new Date(year, month - 1, day));
 }
 
-function createTaskItem(task, onToggle) {
+function isOverdue(task) {
+  return !task.completed_at && task.due_date && task.due_date < toDateKey(new Date());
+}
+
+function makeEventSelect(events, name = "event_id") {
+  const select = createElement("select");
+  select.name = name;
+  for (const event of events) {
+    const option = createElement("option", null, event.name);
+    option.value = event.id;
+    select.append(option);
+  }
+  return select;
+}
+
+function makeTaskForm(events) {
+  const form = createElement("form", "task-form");
+  form.noValidate = true;
+  const errors = createElement("ul", "form-errors");
+  errors.setAttribute("role", "alert");
+  errors.hidden = true;
+
+  const title = createElement("input");
+  title.name = "title";
+  title.required = true;
+  title.maxLength = 200;
+  title.placeholder = "e.g. Book caterer";
+
+  const event = makeEventSelect(events);
+  const due = createElement("input");
+  due.name = "due_date";
+  due.type = "date";
+  const assignee = createElement("select");
+  assignee.name = "assigned_to_user_id";
+
+  const submit = createElement("button", "button button-primary", "Add task");
+  submit.type = "submit";
+  form.append(errors, createField("Task", title), createField("Event", event), createField("Assign to", assignee), createField("Due date", due), submit);
+  return { form, errors, title, event, due, assignee, submit };
+}
+
+function makeMembersForm(events) {
+  const form = createElement("form", "task-members-form");
+  form.noValidate = true;
+  const errors = createElement("ul", "form-errors");
+  errors.setAttribute("role", "alert");
+  errors.hidden = true;
+  const event = makeEventSelect(events);
+  const email = createElement("input");
+  email.type = "email";
+  email.name = "email";
+  email.required = true;
+  email.placeholder = "teammate@example.com";
+  const submit = createElement("button", "button button-secondary", "Add teammate");
+  submit.type = "submit";
+  const hint = createElement("p", "task-members-hint", "Teammates need an existing Venueflow account. Adding them gives them access to this event's tasks.");
+  form.append(errors, createField("Event", event), createField("Existing account email", email), hint, submit);
+  return { form, errors, event, email, submit };
+}
+
+function makeEventMemberItem(member, onRemove) {
+  const item = createElement("li", "task-member-item");
+  const identity = createElement("div", "task-member-identity");
+  identity.append(createElement("strong", "task-member-name", member.display_name));
+  identity.append(createElement("span", "task-member-email", member.email));
+  if (member.is_owner) identity.append(createElement("span", "task-member-owner", "Event owner"));
+  item.append(identity);
+
+  if (!member.is_owner) {
+    const remove = createElement("button", "task-member-remove", "Remove");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Remove ${member.display_name} from this event`);
+    remove.addEventListener("click", () => onRemove(member, remove));
+    item.append(remove);
+  }
+  return item;
+}
+
+function taskItem(task, currentUserId, onToggle, onDelete) {
   const item = createElement("li", "task-item");
   item.classList.toggle("is-overdue", isOverdue(task));
   item.classList.toggle("is-complete", Boolean(task.completed_at));
 
-  const checkbox = createElement("input");
+  const checkbox = createElement("input", "task-checkbox");
   checkbox.type = "checkbox";
   checkbox.checked = Boolean(task.completed_at);
-  checkbox.setAttribute("aria-label", `Mark "${task.title}" complete`);
+  checkbox.setAttribute("aria-label", `${checkbox.checked ? "Reopen" : "Complete"} ${task.title}`);
   checkbox.addEventListener("change", () => onToggle(task, checkbox));
 
-  item.append(
-    checkbox,
-    createElement("span", "task-title", task.title),
-    createElement("span", "task-meta", `${task.event_name} · ${describeDueDate(task)}`)
-  );
+  const content = createElement("div", "task-item-content");
+  content.append(createElement("span", "task-title", task.title));
+  const meta = createElement("div", "task-item-meta");
+  const eventMeta = createElement("span", "task-event-meta", task.event_name);
+  eventMeta.style.setProperty("--task-event-color", eventColors[(Number(task.event_id) - 1) % eventColors.length]);
+  meta.append(eventMeta, createElement("span", "task-due-date", isOverdue(task) ? `Overdue · ${dateLabel(task.due_date)}` : dateLabel(task.due_date)));
+  content.append(meta);
 
+  const assigneeLabel = task.assignee_id && Number(task.assignee_id) === currentUserId ? "You" : (task.assignee_name || "Unassigned");
+  const initials = assigneeLabel === "You" ? "You" : assigneeLabel.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+  const avatar = createElement("span", "task-assignee-avatar", initials || "?");
+  avatar.title = `Assigned to ${assigneeLabel}`;
+  avatar.setAttribute("aria-label", `Assigned to ${assigneeLabel}`);
+
+  const remove = createElement("button", "task-delete", "×");
+  remove.type = "button";
+  remove.setAttribute("aria-label", `Delete task ${task.title}`);
+  remove.addEventListener("click", () => onDelete(task, remove));
+  item.append(checkbox, content, avatar, remove);
   return item;
 }
 
 export async function createTaskPanel(container) {
-  const listArea = createElement("div");
-  container.append(listArea);
+  if (!container) return;
+  const currentUserId = Number(container.dataset.currentUserId);
+  const listArea = container.querySelector("#task-list-area");
+  const formHost = container.querySelector("#task-form-host");
+  const membersHost = container.querySelector("#task-members-host");
+  const allTab = container.querySelector("#all-tasks-tab");
+  const assignedTab = container.querySelector("#assigned-tasks-tab");
+  const teammatesTab = container.querySelector("#event-teammates-tab");
+  const openCount = container.querySelector("#task-open-count");
+  const taskToggle = container.querySelector("#toggle-task-form");
+  const memberResultDialog = document.getElementById("task-member-result-dialog");
+  const memberResultName = document.getElementById("task-member-result-name");
+  const memberResultEvent = document.getElementById("task-member-result-event");
+  let activeTab = "all";
+  let events = [];
+  const initialTaskData = container.querySelector("#initial-task-data");
+  let tasks = initialTaskData ? JSON.parse(initialTaskData.textContent) : [];
+  let taskForm;
+  let membersForm;
+  let membersList;
+  let assigneeRequestVersion = 0;
 
-  let events;
   try {
     events = await requestJson("/api/events");
   } catch {
-    listArea.append(createElement("p", "panel-empty", "Unable to load tasks."));
-    return;
+    events = [];
   }
 
-  if (events.length === 0) {
-    listArea.append(createElement("p", "panel-empty", "Create an event to start adding tasks."));
-    return;
+  function updateOpenCount() {
+    const open = tasks.filter((task) => !task.completed_at).length;
+    openCount.textContent = `${open} open`;
   }
 
-  const taskForm = createTaskForm(events);
-  const list = createElement("ul", "task-list");
-  container.insertBefore(taskForm.form, listArea);
+  function renderTasks() {
+    updateOpenCount();
+    const visibleTasks = activeTab === "assigned"
+      ? tasks.filter((task) => Number(task.assignee_id) === currentUserId)
+      : tasks;
+    if (visibleTasks.length === 0) {
+      const message = activeTab === "assigned"
+        ? "No tasks are assigned to you."
+        : "No tasks yet. Add one to keep event plans moving.";
+      listArea.replaceChildren(createElement("p", "panel-empty task-empty", message));
+      return;
+    }
+    const list = createElement("ul", "task-list");
+    for (const task of visibleTasks) list.append(taskItem(task, currentUserId, toggleTask, removeTask));
+    listArea.replaceChildren(list);
+  }
+
+  function activateTab(tab) {
+    activeTab = tab;
+    const selectedTab = tab === "all" ? allTab : tab === "assigned" ? assignedTab : teammatesTab;
+    for (const candidate of [allTab, assignedTab, teammatesTab]) {
+      const selected = candidate === selectedTab;
+      candidate.classList.toggle("is-active", selected);
+      candidate.setAttribute("aria-selected", String(selected));
+    }
+    if (tab !== "teammates") listArea.setAttribute("aria-labelledby", selectedTab.id);
+    listArea.hidden = tab === "teammates";
+    membersHost.hidden = tab !== "teammates";
+    if (tab !== "teammates") renderTasks();
+  }
+
+  async function refreshTasks() {
+    tasks = await requestJson("/api/tasks");
+    renderTasks();
+  }
+
+  async function loadAssignees() {
+    const requestVersion = ++assigneeRequestVersion;
+    taskForm.submit.disabled = true;
+    taskForm.assignee.replaceChildren();
+    const members = await requestJson(`/api/events/${taskForm.event.value}/members`);
+    if (requestVersion !== assigneeRequestVersion) return;
+    for (const member of members) {
+      const label = Number(member.id) === currentUserId ? `${member.display_name} (you)` : member.display_name;
+      const option = createElement("option", null, label);
+      option.value = member.id;
+      taskForm.assignee.append(option);
+    }
+    taskForm.assignee.value = String(currentUserId);
+    taskForm.submit.disabled = false;
+  }
+
+  async function loadEventMembers() {
+    membersList.replaceChildren(createElement("p", "task-members-loading", "Loading event teammates…"));
+    try {
+      const members = await requestJson(`/api/events/${membersForm.event.value}/members`);
+      const heading = createElement("h3", "task-members-list-title", "People on this event");
+      if (members.length === 0) {
+        membersList.replaceChildren(heading, createElement("p", "task-members-empty", "No teammates added yet."));
+        return;
+      }
+      const list = createElement("ul", "task-member-list");
+      for (const member of members) list.append(makeEventMemberItem(member, removeEventMember));
+      membersList.replaceChildren(heading, list);
+    } catch (error) {
+      membersList.replaceChildren(createElement("p", "task-members-error", error.message));
+    }
+  }
+
+  async function removeEventMember(member, button) {
+    const eventId = membersForm.event.value;
+    const eventName = membersForm.event.selectedOptions[0]?.textContent?.trim() || "this event";
+    if (!window.confirm(`Remove ${member.display_name} from ${eventName}? Their assigned tasks for this event will become unassigned.`)) return;
+    button.disabled = true;
+    try {
+      await requestJson(`/api/events/${eventId}/members/${member.id}`, { method: "DELETE" });
+      await loadEventMembers();
+      if (taskForm.event.value === eventId) await loadAssignees().catch(() => {});
+    } catch (error) {
+      button.disabled = false;
+      membersList.replaceChildren(createElement("p", "task-members-error", error.message));
+    }
+  }
 
   async function toggleTask(task, checkbox) {
     checkbox.disabled = true;
     try {
-      await requestJson(`/api/tasks/${task.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ completed: checkbox.checked })
-      });
-      await renderTasks();
+      await requestJson(`/api/tasks/${task.id}`, { method: "PATCH", body: JSON.stringify({ completed: checkbox.checked }) });
+      await refreshTasks();
     } catch {
       checkbox.checked = !checkbox.checked;
       checkbox.disabled = false;
     }
   }
 
-  async function renderTasks() {
-    const tasks = await requestJson("/api/tasks");
-    list.replaceChildren(...tasks.map((task) => createTaskItem(task, toggleTask)));
-    listArea.replaceChildren(
-      tasks.length > 0 ? list : createElement("p", "panel-empty", "No tasks yet.")
-    );
-  }
-
-  async function addTask(submission) {
-    submission.preventDefault();
-    taskForm.submitButton.disabled = true;
-    clearErrors(taskForm.errorList);
-
+  async function removeTask(task, button) {
+    if (!window.confirm(`Delete “${task.title}”?`)) return;
+    button.disabled = true;
     try {
-      await requestJson("/api/tasks", {
-        method: "POST",
-        body: JSON.stringify(Object.fromEntries(new FormData(taskForm.form)))
-      });
-      taskForm.titleInput.value = "";
-      taskForm.dueDateInput.value = "";
-      await renderTasks();
-    } catch (error) {
-      showErrors(taskForm.errorList, error.message.split("\n"));
-    } finally {
-      taskForm.submitButton.disabled = false;
+      await requestJson(`/api/tasks/${task.id}`, { method: "DELETE" });
+      await refreshTasks();
+    } catch {
+      button.disabled = false;
     }
   }
 
-  taskForm.form.addEventListener("submit", addTask);
+  if (events.length > 0) {
+    taskForm = makeTaskForm(events);
+    formHost.append(taskForm.form);
+    taskForm.event.addEventListener("change", () => loadAssignees().catch(() => {
+      taskForm.assignee.replaceChildren();
+      taskForm.submit.disabled = false;
+    }));
+    loadAssignees().catch(() => {
+      taskForm.assignee.replaceChildren();
+      taskForm.submit.disabled = false;
+    });
 
-  try {
-    await renderTasks();
-  } catch {
-    listArea.replaceChildren(createElement("p", "panel-empty", "Unable to load tasks."));
+    taskForm.form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      taskForm.submit.disabled = true;
+      clearErrors(taskForm.errors);
+      try {
+        await requestJson("/api/tasks", {
+          method: "POST",
+          body: JSON.stringify(Object.fromEntries(new FormData(taskForm.form)))
+        });
+        taskForm.title.value = "";
+        taskForm.due.value = "";
+        await refreshTasks();
+      } catch (error) {
+        showErrors(taskForm.errors, error.message.split("\n"));
+      } finally {
+        taskForm.submit.disabled = false;
+      }
+    });
+
+    membersForm = makeMembersForm(events);
+    membersHost.append(membersForm.form);
+    membersList = createElement("div", "task-members-list-area");
+    membersList.setAttribute("aria-live", "polite");
+    membersHost.append(membersList);
+    membersForm.event.addEventListener("change", loadEventMembers);
+    loadEventMembers();
+    membersForm.form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      membersForm.submit.disabled = true;
+      clearErrors(membersForm.errors);
+      try {
+        const eventId = membersForm.event.value;
+        const eventName = membersForm.event.selectedOptions[0]?.textContent?.trim() || "this event";
+        const addedMember = await requestJson(`/api/events/${eventId}/members`, {
+          method: "POST",
+          body: JSON.stringify({ email: membersForm.email.value })
+        });
+        membersForm.email.value = "";
+        await loadEventMembers();
+        memberResultName.textContent = addedMember.display_name || addedMember.email;
+        memberResultEvent.textContent = eventName;
+        memberResultDialog.showModal();
+        if (taskForm.event.value === eventId) {
+          await loadAssignees().catch(() => {});
+        }
+      } catch (error) {
+        showErrors(membersForm.errors, error.message.split("\n"));
+      } finally {
+        membersForm.submit.disabled = false;
+      }
+    });
+
+    const closeMemberResult = () => memberResultDialog.close();
+    document.getElementById("close-task-member-result").addEventListener("click", closeMemberResult);
+    document.getElementById("finish-task-member-result").addEventListener("click", closeMemberResult);
+    memberResultDialog.addEventListener("click", (event) => {
+      if (event.target === memberResultDialog) closeMemberResult();
+    });
+  } else {
+    listArea.classList.add("has-no-events");
+    taskToggle.hidden = true;
+    teammatesTab.hidden = true;
   }
+
+  allTab.addEventListener("click", () => activateTab("all"));
+  assignedTab.addEventListener("click", () => activateTab("assigned"));
+  teammatesTab.addEventListener("click", () => activateTab("teammates"));
+  taskToggle.addEventListener("click", () => {
+    const expanded = taskToggle.getAttribute("aria-expanded") === "true";
+    const nextExpanded = !expanded;
+    taskToggle.setAttribute("aria-expanded", String(nextExpanded));
+    taskToggle.setAttribute("aria-label", nextExpanded ? "Close add task form" : "Add task");
+    taskToggle.textContent = nextExpanded ? "−" : "+";
+    formHost.hidden = expanded;
+    if (!expanded) taskForm?.title.focus();
+  });
+  if (events.length === 0 && tasks.length === 0) {
+    listArea.replaceChildren(createElement("p", "panel-empty task-empty", "Create an event to start adding tasks."));
+  } else renderTasks();
 }

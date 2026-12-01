@@ -80,8 +80,47 @@
 
         <section class="panel" id="calendar-panel"></section>
 
-        <aside class="panel" id="tasks-panel">
-          <h2 class="panel-title">Tasks</h2>
+        <aside class="panel" id="tasks-panel" data-current-user-id="<%= user.id %>">
+          <% const openTaskCount = tasks.filter((task) => !task.completed_at).length; %>
+          <div class="tasks-heading">
+            <div class="tasks-title-group">
+              <h2 class="panel-title">Tasks</h2>
+              <span class="task-count" id="task-open-count"><%= openTaskCount %> open</span>
+            </div>
+            <button class="task-add-toggle" id="toggle-task-form" type="button" aria-label="Add task" aria-expanded="false">+</button>
+          </div>
+          <div class="task-tabs" role="tablist" aria-label="Task views">
+            <button class="task-tab is-active" id="all-tasks-tab" type="button" role="tab" aria-controls="task-list-area" aria-selected="true">All tasks</button>
+            <button class="task-tab" id="assigned-tasks-tab" type="button" role="tab" aria-controls="task-list-area" aria-selected="false">Assigned to me</button>
+            <button class="task-tab" id="event-teammates-tab" type="button" role="tab" aria-controls="task-members-host" aria-selected="false">Teammates</button>
+          </div>
+          <div id="task-form-host" hidden></div>
+          <div id="task-members-host" role="tabpanel" aria-labelledby="event-teammates-tab" hidden></div>
+          <div class="task-list-area" id="task-list-area" role="tabpanel" aria-labelledby="all-tasks-tab" aria-live="polite">
+          <% if (tasks.length > 0) { %>
+            <script type="application/json" id="initial-task-data"><%- JSON.stringify(tasks).replace(/</g, "\\u003c") %></script>
+            <ul class="task-list task-list-initial">
+              <% tasks.forEach((task) => { %>
+                <% const assigneeName = Number(task.assignee_id) === Number(user.id) ? "You" : (task.assignee_name || "Unassigned"); %>
+                <% const assigneeInitials = assigneeName === "You" ? "You" : assigneeName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase(); %>
+                <li class="task-item<%= task.completed_at ? " is-complete" : "" %>" data-task-id="<%= task.id %>">
+                  <input class="task-checkbox" type="checkbox" <%= task.completed_at ? "checked" : "" %> aria-label="<%= task.completed_at ? "Reopen" : "Complete" %> <%= task.title %>" />
+                  <div class="task-item-content">
+                    <span class="task-title"><%= task.title %></span>
+                    <div class="task-item-meta">
+                      <span class="task-event-meta" style="--task-event-color: <%= ["#2f5d46", "#ad7050", "#8673a1", "#4f8197", "#9a8038"][(Number(task.event_id) - 1) % 5] %>"><%= task.event_name %></span>
+                      <span class="task-due-date"><%= task.due_date ? new Date(`${task.due_date}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "No due date" %></span>
+                    </div>
+                  </div>
+                  <span class="task-assignee-avatar" title="Assigned to <%= assigneeName %>" aria-label="Assigned to <%= assigneeName %>"><%= assigneeInitials || "?" %></span>
+                  <button class="task-delete" type="button" aria-label="Delete task <%= task.title %>">×</button>
+                </li>
+              <% }); %>
+            </ul>
+          <% } else { %>
+            <p class="panel-empty task-empty" id="task-initial-empty"><%= events.length ? "No tasks yet. Add one to keep event plans moving." : "Create an event to start adding tasks." %></p>
+          <% } %>
+          </div>
         </aside>
       </div>
     </main>
@@ -162,6 +201,18 @@
         <div class="event-result-actions">
           <button class="button button-secondary" id="edit-created-event" type="button">Edit event</button>
           <button class="button button-primary" id="finish-event-result" type="button">Done</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="event-result-dialog" id="task-member-result-dialog" aria-labelledby="task-member-result-title">
+      <div class="event-result-content">
+        <button class="dialog-close" id="close-task-member-result" type="button" aria-label="Close dialog">×</button>
+        <span class="event-result-icon" aria-hidden="true">✓</span>
+        <h2 id="task-member-result-title">Teammate added</h2>
+        <p><strong id="task-member-result-name"></strong> can now access tasks for <strong id="task-member-result-event"></strong>.</p>
+        <div class="event-result-actions">
+          <button class="button button-primary" id="finish-task-member-result" type="button">Done</button>
         </div>
       </div>
     </dialog>
