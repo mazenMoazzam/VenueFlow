@@ -141,6 +141,9 @@ export async function createTaskPanel(container) {
   const progressFill = container.querySelector("#task-progress-fill");
   const taskToggle = container.querySelector("#toggle-task-form");
   const membersToggle = container.querySelector("#toggle-members-form");
+  const memberResultDialog = document.getElementById("task-member-result-dialog");
+  const memberResultName = document.getElementById("task-member-result-name");
+  const memberResultEvent = document.getElementById("task-member-result-event");
   let activeTab = "all";
   let events = [];
   const initialTaskData = container.querySelector("#initial-task-data");
@@ -262,17 +265,31 @@ export async function createTaskPanel(container) {
       membersForm.submit.disabled = true;
       clearErrors(membersForm.errors);
       try {
-        await requestJson(`/api/events/${membersForm.event.value}/members`, {
+        const eventId = membersForm.event.value;
+        const eventName = membersForm.event.selectedOptions[0]?.textContent?.trim() || "this event";
+        const addedMember = await requestJson(`/api/events/${eventId}/members`, {
           method: "POST",
           body: JSON.stringify({ email: membersForm.email.value })
         });
         membersForm.email.value = "";
-        if (taskForm.event.value === membersForm.event.value) await loadAssignees();
+        memberResultName.textContent = addedMember.display_name || addedMember.email;
+        memberResultEvent.textContent = eventName;
+        memberResultDialog.showModal();
+        if (taskForm.event.value === eventId) {
+          await loadAssignees().catch(() => {});
+        }
       } catch (error) {
         showErrors(membersForm.errors, error.message.split("\n"));
       } finally {
         membersForm.submit.disabled = false;
       }
+    });
+
+    const closeMemberResult = () => memberResultDialog.close();
+    document.getElementById("close-task-member-result").addEventListener("click", closeMemberResult);
+    document.getElementById("finish-task-member-result").addEventListener("click", closeMemberResult);
+    memberResultDialog.addEventListener("click", (event) => {
+      if (event.target === memberResultDialog) closeMemberResult();
     });
   } else {
     listArea.classList.add("has-no-events");
