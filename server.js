@@ -7,6 +7,7 @@ const eventsRouter = require("./routes/events");
 const tasksRouter = require("./routes/tasks");
 const floormapsRouter = require("./routes/floormaps");
 const objectsRouter = require("./routes/objects");
+const placesRouter = require("./routes/places");
 const authRouter = require("./routes/auth");
 const { requireAuth } = require("./middleware/auth");
 const { pool, initializeDatabase, listEventsForUser, listTasksForUser, findEventForUser } = require("./db");
@@ -55,6 +56,7 @@ app.use("/api/events", requireAuth, eventsRouter);
 app.use("/api/tasks", requireAuth, tasksRouter);
 app.use("/api/floormaps", requireAuth, floormapsRouter);
 app.use("/api/objects", requireAuth, objectsRouter);
+app.use("/api/places", requireAuth, placesRouter);
 app.use("/", authRouter);
 
 app.get("/", requireAuth, async (req, res, next) => {

@@ -139,7 +139,7 @@
           <label class="form-field"><span>Starts</span><input name="starts_at" type="datetime-local" required /></label>
           <label class="form-field"><span>Ends <em>(optional)</em></span><input name="ends_at" type="datetime-local" /></label>
         </div>
-        <label class="form-field"><span>Location <em>(optional)</em></span><input name="location" /></label>
+        <label class="form-field"><span>Location <em>(optional)</em></span><input name="location" data-address-autocomplete /></label>
         <label class="form-field">
           <span>Status</span>
           <select name="status" required>
@@ -175,6 +175,10 @@
           <div><dt>Budget</dt><dd id="event-details-budget">—</dd></div>
           <div><dt>Status</dt><dd id="event-details-status">—</dd></div>
         </dl>
+        <button class="event-location-map" id="event-location-map" type="button" aria-label="Show larger map" hidden>
+          <span class="event-map-status" id="event-location-map-status">Loading map…</span>
+          <img id="event-location-map-image" alt="" />
+        </button>
         <p class="event-details-shared" id="event-details-shared" hidden></p>
         <div class="event-details-actions">
           <button class="button button-danger" id="delete-event" type="button">Delete event</button>
@@ -192,6 +196,20 @@
           <button class="button button-danger" id="confirm-delete-event" type="button">Delete event</button>
         </div>
       </section>
+    </dialog>
+
+    <dialog class="event-details-dialog event-map-dialog" id="event-map-dialog" aria-labelledby="event-map-title">
+      <div class="event-dialog-header">
+        <h2 id="event-map-title">Location</h2>
+        <button class="dialog-close" id="close-event-map" type="button" aria-label="Close map">×</button>
+      </div>
+      <div class="event-map-content">
+        <div class="event-map-frame">
+          <span class="event-map-status" id="event-map-status">Loading map…</span>
+          <img id="event-map-image" alt="" />
+        </div>
+        <a class="button button-secondary" id="event-map-directions" target="_blank" rel="noopener">Open in Google Maps</a>
+      </div>
     </dialog>
 
     <dialog class="event-result-dialog" id="event-result-dialog" aria-labelledby="event-result-title">
@@ -223,5 +241,6 @@
     <script type="module" src="/event-filters.js"></script>
     <script type="module" src="/event-actions.js"></script>
     <script type="module" src="/create-event.js"></script>
+    <script type="module" src="/address-autocomplete.js"></script>
   </body>
 </html>
