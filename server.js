@@ -71,11 +71,12 @@ app.get("/", requireAuth, async (req, res, next) => {
 
 app.get("/floormap", requireAuth, async (req, res, next) => {
   try {
+    let event = null;
     let initialEventId = null;
     let initialFloormapId = isPositiveInteger(req.query.id) ? Number(req.query.id) : null;
 
     if (isPositiveInteger(req.query.eventId)) {
-      const event = await findEventForUser(req.query.eventId, req.user.id);
+      event = await findEventForUser(req.query.eventId, req.user.id);
       if (event) {
         initialEventId = event.id;
         if (!initialFloormapId && event.floorplan_id) {
@@ -84,7 +85,7 @@ app.get("/floormap", requireAuth, async (req, res, next) => {
       }
     }
 
-    res.render("floormap", { initialEventId, initialFloormapId });
+    res.render("floormap", { event, initialEventId, initialFloormapId });
   } catch (error) {
     next(error);
   }
