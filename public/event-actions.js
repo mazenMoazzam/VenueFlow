@@ -15,6 +15,18 @@ if (detailsDialog) {
   const mapDialog = document.getElementById("event-map-dialog");
   const mapImage = document.getElementById("event-map-image");
   const mapStatus = document.getElementById("event-map-status");
+  const visualSection = document.getElementById("event-visual-section");
+  const visualTabs = document.getElementById("event-visual-tabs");
+  const tabMap = document.getElementById("event-tab-map");
+  const tabFloorplan = document.getElementById("event-tab-floorplan");
+  const fpPreviewCard = document.getElementById("event-fp-preview-card");
+  const fpPreviewTitle = document.getElementById("event-fp-preview-title");
+  const fpPreviewMeta = document.getElementById("event-fp-preview-meta");
+  const fpPreviewEl = document.getElementById("event-fp-preview");
+  let previewCanvas = null;
+  let hasMap = false;
+  let hasFloorplan = false;
+  let activeVisualTab = "map";
   let selectedEvent = null;
 
   function setText(id, value) {
@@ -42,11 +54,92 @@ if (detailsDialog) {
     if (selectedEvent?.location) new Image().src = mapImageUrl(selectedEvent.location, "large");
   }
 
+  function syncVisualView() {
+    if (!visualSection) return;
+    visualSection.hidden = !hasMap && !hasFloorplan;
+    if (visualTabs) {
+      visualTabs.hidden = !(hasMap && hasFloorplan);
+    }
+    if (!hasMap && hasFloorplan) activeVisualTab = "floorplan";
+    if (hasMap && !hasFloorplan) activeVisualTab = "map";
+
+    const showMap = hasMap && activeVisualTab === "map";
+    const showFp = hasFloorplan && activeVisualTab === "floorplan";
+    mapButton.hidden = !showMap;
+    if (fpPreviewCard) fpPreviewCard.hidden = !showFp;
+
+    if (tabMap) {
+      tabMap.classList.toggle("is-active", activeVisualTab === "map");
+      tabMap.setAttribute("aria-selected", String(activeVisualTab === "map"));
+    }
+    if (tabFloorplan) {
+      tabFloorplan.classList.toggle("is-active", activeVisualTab === "floorplan");
+      tabFloorplan.setAttribute("aria-selected", String(activeVisualTab === "floorplan"));
+    }
+  }
+
   function showLocationMap(location) {
-    mapButton.hidden = !location;
-    if (!location) return mapPreview.removeAttribute("src");
-    mapPreview.alt = `Map of ${location}`;
-    loadMapImage(mapPreview, mapPreviewStatus, mapImageUrl(location, "small"));
+    hasMap = Boolean(location);
+    if (!location) {
+      mapPreview.removeAttribute("src");
+    } else {
+      mapPreview.alt = `Map of ${location}`;
+      loadMapImage(mapPreview, mapPreviewStatus, mapImageUrl(location, "small"));
+    }
+    syncVisualView();
+  }
+
+  async function loadFloorplanPreview(floorplanId) {
+    hasFloorplan = Boolean(floorplanId);
+    if (!floorplanId) {
+      syncVisualView();
+      return;
+    }
+
+    if (fpPreviewTitle) fpPreviewTitle.textContent = "Floor plan";
+    if (fpPreviewMeta) fpPreviewMeta.textContent = "Loading…";
+    syncVisualView();
+
+    try {
+      const res = await fetch(`/api/floormaps/${encodeURIComponent(floorplanId)}`);
+      if (!res.ok) {
+        hasFloorplan = false;
+        syncVisualView();
+        return;
+      }
+
+      const floormap = await res.json();
+      const data = floormap.canvas_data || {};
+      const room = data.room || { width: 18, length: 12, unit: "m" };
+      const objs = Array.isArray(data.objects) ? data.objects : [];
+      const totalCost = objs.reduce((sum, obj) => sum + (Number(obj.cost) || 0), 0);
+
+      if (fpPreviewTitle) fpPreviewTitle.textContent = floormap.name || "Floor plan";
+      if (fpPreviewMeta) {
+        fpPreviewMeta.textContent = `${room.width} × ${room.length} ${room.unit} · ${objs.length} object${objs.length === 1 ? "" : "s"} · $${totalCost.toFixed(2)}`;
+      }
+
+      if (fpPreviewEl && window.fabric) {
+        const ppu = Math.min(800 / room.width, 600 / room.length);
+        const baseW = Math.round(room.width * ppu);
+        const baseH = Math.round(room.length * ppu);
+        const scale = Math.min(440 / baseW, 240 / baseH);
+        if (!previewCanvas) {
+          previewCanvas = new window.fabric.StaticCanvas(fpPreviewEl);
+        }
+        previewCanvas.setDimensions({
+          width: Math.round(baseW * scale),
+          height: Math.round(baseH * scale)
+        });
+        previewCanvas.setZoom(scale);
+        previewCanvas.loadFromJSON(data, () => {
+          previewCanvas.setBackgroundColor(null, () => previewCanvas.renderAll());
+        });
+      }
+    } catch {
+      hasFloorplan = false;
+      syncVisualView();
+    }
   }
 
   function openLocationMap() {
@@ -83,7 +176,9 @@ if (detailsDialog) {
       setText("event-details-start", formatDateTime(event.starts_at));
       setText("event-details-end", formatDateTime(event.ends_at));
       setText("event-details-location", event.location);
+      activeVisualTab = event.location ? "map" : "floorplan";
       showLocationMap(event.location);
+      loadFloorplanPreview(event.floorplan_id);
       setText("event-details-attendees", event.expected_attendees === null ? null : Number(event.expected_attendees).toLocaleString());
       setText("event-details-budget", event.budget === null ? null : new Intl.NumberFormat(undefined, { style: "currency", currency: event.currency || "USD" }).format(Number(event.budget)));
       setText("event-details-status", formatStatus(event.status));
@@ -118,7 +213,22 @@ if (detailsDialog) {
   });
 
   mapPreview.addEventListener("load", () => { mapPreviewStatus.hidden = true; });
-  mapPreview.addEventListener("error", () => { mapButton.hidden = true; });
+  mapPreview.addEventListener("error", () => {
+    hasMap = false;
+    syncVisualView();
+  });
+  if (tabMap) {
+    tabMap.addEventListener("click", () => {
+      activeVisualTab = "map";
+      syncVisualView();
+    });
+  }
+  if (tabFloorplan) {
+    tabFloorplan.addEventListener("click", () => {
+      activeVisualTab = "floorplan";
+      syncVisualView();
+    });
+  }
   mapImage.addEventListener("load", () => { mapStatus.hidden = true; });
   mapImage.addEventListener("error", () => { mapStatus.textContent = "Couldn't find this location on the map."; });
   mapButton.addEventListener("pointerenter", preloadLargeMap);

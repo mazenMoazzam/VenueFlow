@@ -200,10 +200,25 @@
           <div><dt>Budget</dt><dd id="event-details-budget">—</dd></div>
           <div><dt>Status</dt><dd id="event-details-status">—</dd></div>
         </dl>
-        <button class="event-location-map" id="event-location-map" type="button" aria-label="Show larger map" hidden>
-          <span class="event-map-status" id="event-location-map-status">Loading map…</span>
-          <img id="event-location-map-image" alt="" />
-        </button>
+        <div class="event-visual-section" id="event-visual-section" hidden>
+          <div class="event-visual-tabs" id="event-visual-tabs" role="tablist" hidden>
+            <button class="event-visual-tab is-active" id="event-tab-map" type="button" role="tab" aria-selected="true">Location map</button>
+            <button class="event-visual-tab" id="event-tab-floorplan" type="button" role="tab" aria-selected="false">Floor plan</button>
+          </div>
+          <button class="event-location-map" id="event-location-map" type="button" aria-label="Show larger map" hidden>
+            <span class="event-map-status" id="event-location-map-status">Loading map…</span>
+            <img id="event-location-map-image" alt="" />
+          </button>
+          <div class="event-fp-preview-card" id="event-fp-preview-card" hidden>
+            <div class="event-fp-preview-header">
+              <span class="event-fp-preview-title" id="event-fp-preview-title">Floor plan</span>
+              <span class="event-fp-preview-meta" id="event-fp-preview-meta"></span>
+            </div>
+            <div class="event-fp-preview-box">
+              <canvas id="event-fp-preview" width="440" height="240"></canvas>
+            </div>
+          </div>
+        </div>
         <p class="event-details-shared" id="event-details-shared" hidden></p>
         <div class="event-details-actions">
           <button class="button button-danger" id="delete-event" type="button">Delete event</button>
@@ -262,6 +277,7 @@
       </div>
     </dialog>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
     <script type="module" src="/app.js"></script>
     <script type="module" src="/event-filters.js"></script>
     <script type="module" src="/event-actions.js"></script>
