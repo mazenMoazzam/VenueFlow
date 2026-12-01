@@ -8,7 +8,7 @@ const tasksRouter = require("./routes/tasks");
 const attachDemoUser = require("./middleware/demoUser");
 const authRouter = require("./routes/auth");
 const { requireAuth } = require("./middleware/auth");
-const { pool, initializeDatabase } = require("./db");
+const { pool, initializeDatabase, listEventsForUser } = require("./db");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -49,12 +49,17 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.use("/api/empty", emptyRouter);
-app.use("/api/events", attachDemoUser, eventsRouter);
+app.use("/api/events", requireAuth, eventsRouter);
 app.use("/api/tasks", attachDemoUser, tasksRouter);
 app.use("/", authRouter);
 
-app.get("/", requireAuth, (_req, res) => {
-  res.render("planner");
+app.get("/", requireAuth, async (req, res, next) => {
+  try {
+    const events = await listEventsForUser(req.user.id);
+    res.render("planner", { events });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.get("/floormap", requireAuth, (_req, res) => {

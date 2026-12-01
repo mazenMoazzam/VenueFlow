@@ -4,6 +4,38 @@ const form = document.getElementById("create-event-form");
 const errorList = document.getElementById("form-errors");
 const submitButton = form.querySelector('button[type="submit"]');
 const dialog = document.getElementById("create-event-dialog");
+const formTitle = document.getElementById("create-event-title");
+let editingEventId = null;
+
+function resetFormMode() {
+  editingEventId = null;
+  form.reset();
+  clearErrors(errorList);
+  formTitle.textContent = "Create event";
+  submitButton.textContent = "Create event";
+}
+
+function localDateTimeValue(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 16);
+}
+
+function openEditForm(event) {
+  editingEventId = event.id;
+  form.elements.namedItem("name").value = event.name || "";
+  form.elements.namedItem("description").value = event.description || "";
+  form.elements.namedItem("starts_at").value = localDateTimeValue(event.starts_at);
+  form.elements.namedItem("ends_at").value = localDateTimeValue(event.ends_at);
+  form.elements.namedItem("location").value = event.location || "";
+  form.elements.namedItem("expected_attendees").value = event.expected_attendees ?? "";
+  form.elements.namedItem("budget").value = event.budget ?? "";
+  clearErrors(errorList);
+  formTitle.textContent = "Edit event";
+  submitButton.textContent = "Save changes";
+  dialog.showModal();
+}
 
 if (dialog) {
   const openButton = document.getElementById("open-create-event");
@@ -11,11 +43,51 @@ if (dialog) {
   const cancelButton = dialog.querySelector(".dialog-cancel");
   const closeDialog = () => dialog.close();
 
-  openButton.addEventListener("click", () => dialog.showModal());
+  openButton.addEventListener("click", () => {
+    resetFormMode();
+    dialog.showModal();
+  });
   closeButton.addEventListener("click", closeDialog);
   cancelButton.addEventListener("click", closeDialog);
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) closeDialog();
+  });
+  dialog.addEventListener("close", resetFormMode);
+
+  const resultDialog = document.getElementById("event-result-dialog");
+  const resultMessage = document.getElementById("event-result-message");
+  const pendingResult = sessionStorage.getItem("venueflow-event-result");
+  if (pendingResult) {
+    sessionStorage.removeItem("venueflow-event-result");
+    try {
+      const result = JSON.parse(pendingResult);
+      editingEventId = result.id;
+      resultMessage.textContent = result.action === "updated"
+        ? `${result.name} was updated successfully.`
+        : `${result.name} was created successfully.`;
+      document.getElementById("event-result-title").textContent = result.action === "updated"
+        ? "Changes saved"
+        : "Event created";
+      resultDialog.showModal();
+    } catch {
+      // Ignore invalid or stale confirmation data.
+    }
+  }
+
+  const closeResult = () => resultDialog.close();
+  document.getElementById("close-event-result").addEventListener("click", closeResult);
+  document.getElementById("finish-event-result").addEventListener("click", closeResult);
+  document.getElementById("edit-created-event").addEventListener("click", async () => {
+    if (!editingEventId) return;
+    try {
+      const response = await fetch(`/api/events/${encodeURIComponent(editingEventId)}`);
+      const event = await response.json();
+      if (!response.ok) throw new Error("Unable to load event");
+      resultDialog.close();
+      openEditForm(event);
+    } catch {
+      resultMessage.textContent = "Could not open this event for editing. Please refresh and try again.";
+    }
   });
 }
 
@@ -38,8 +110,8 @@ async function submitEvent(submission) {
   clearErrors(errorList);
 
   try {
-    const response = await fetch("/api/events", {
-      method: "POST",
+    const response = await fetch(editingEventId ? `/api/events/${encodeURIComponent(editingEventId)}` : "/api/events", {
+      method: editingEventId ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(readFormValues())
     });
@@ -50,7 +122,16 @@ async function submitEvent(submission) {
       return;
     }
 
-    window.location.href = `/event.html?id=${encodeURIComponent(body.id)}`;
+    if (dialog) {
+      sessionStorage.setItem("venueflow-event-result", JSON.stringify({
+        id: body.id,
+        name: body.name,
+        action: editingEventId ? "updated" : "created"
+      }));
+      window.location.href = "/";
+    } else {
+      window.location.href = `/event.html?id=${encodeURIComponent(body.id)}`;
+    }
   } catch {
     showErrors(errorList, ["Unable to create the event. Please try again."]);
   } finally {

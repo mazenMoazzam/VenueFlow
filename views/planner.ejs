@@ -28,8 +28,53 @@
 
       <div class="planner-layout">
         <aside class="panel" id="events-panel">
-          <h2 class="panel-title">Events</h2>
-          <p class="panel-empty">No events yet.</p>
+          <div class="events-heading">
+            <h2 class="panel-title">Events</h2>
+            <span class="event-count"><%= events.length %></span>
+          </div>
+          <% if (events.length === 0) { %>
+            <p class="panel-empty events-empty">No events yet.</p>
+          <% } else { %>
+            <div class="events-controls">
+              <label>
+                <span class="visually-hidden">Filter events</span>
+                <select id="event-filter">
+                  <option value="all">All events</option>
+                  <option value="upcoming">Upcoming</option>
+                  <option value="past">Past</option>
+                </select>
+              </label>
+              <label>
+                <span class="visually-hidden">Sort events</span>
+                <select id="event-sort">
+                  <option value="date-asc">Soonest date</option>
+                  <option value="date-desc">Latest date</option>
+                  <option value="name-asc">Name A–Z</option>
+                  <option value="budget-desc">Budget: high to low</option>
+                </select>
+              </label>
+            </div>
+            <div class="event-list">
+              <% const eventColors = ["#2f5d46", "#ad7050", "#8673a1", "#4f8197", "#9a8038"]; %>
+              <% events.forEach((event, index) => { %>
+                <article class="event-card" data-starts-at="<%= new Date(event.starts_at).toISOString() %>" data-budget="<%= event.budget === null ? "" : Number(event.budget) %>" style="--event-color: <%= eventColors[index % eventColors.length] %>">
+                  <h3 class="event-card-title"><%= event.name %></h3>
+                  <p class="event-card-date"><%= new Date(event.starts_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) %></p>
+                  <div class="event-card-meta">
+                    <span><%= new Date(event.starts_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) %><% if (event.ends_at) { %>–<%= new Date(event.ends_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) %><% } %></span>
+                    <% if (event.location) { %><span class="event-card-location"><%= event.location %></span><% } %>
+                  </div>
+                  <% if (event.budget !== null || event.expected_attendees !== null) { %>
+                    <div class="event-card-footer">
+                      <% if (event.budget !== null) { %><span><%= new Intl.NumberFormat("en-US", { style: "currency", currency: event.currency || "USD", maximumFractionDigits: 0 }).format(Number(event.budget)) %> budget</span><% } %>
+                      <% if (event.expected_attendees !== null) { %><span><%= Number(event.expected_attendees).toLocaleString("en-US") %> attendees</span><% } %>
+                    </div>
+                  <% } %>
+                </article>
+              <% }); %>
+            </div>
+            <p class="event-filter-empty" id="event-filter-empty" hidden>No events match this filter.</p>
+          <% } %>
           <button class="new-event-link" id="open-create-event" type="button">+ New event</button>
         </aside>
 
@@ -66,7 +111,21 @@
       </form>
     </dialog>
 
+    <dialog class="event-result-dialog" id="event-result-dialog" aria-labelledby="event-result-title">
+      <div class="event-result-content">
+        <button class="dialog-close" id="close-event-result" type="button" aria-label="Close dialog">×</button>
+        <span class="event-result-icon" aria-hidden="true">✓</span>
+        <h2 id="event-result-title">Event created</h2>
+        <p id="event-result-message"></p>
+        <div class="event-result-actions">
+          <button class="button button-secondary" id="edit-created-event" type="button">Edit event</button>
+          <button class="button button-primary" id="finish-event-result" type="button">Done</button>
+        </div>
+      </div>
+    </dialog>
+
     <script type="module" src="/app.js"></script>
+    <script type="module" src="/event-filters.js"></script>
     <script type="module" src="/create-event.js"></script>
   </body>
 </html>

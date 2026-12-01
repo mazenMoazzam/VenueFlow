@@ -84,6 +84,104 @@ body {
   text-decoration: none;
 }
 
+.events-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 26px;
+}
+
+.events-heading .panel-title { margin: 0; }
+
+.event-count {
+  display: inline-grid;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  place-items: center;
+  color: var(--color-muted);
+  background: #eeede7;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.events-controls {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.events-controls label { min-width: 0; flex: 1; }
+
+.events-controls select {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 28px 6px 9px;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.events-controls select:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.events-empty { margin-top: 16px; }
+
+.event-list {
+  display: grid;
+  max-height: min(65vh, 720px);
+  overflow-y: auto;
+  margin: 0 -16px;
+}
+
+.event-card {
+  position: relative;
+  display: grid;
+  gap: 7px;
+  padding: 15px 16px 15px 30px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.event-card::before {
+  position: absolute;
+  top: 21px;
+  left: 16px;
+  width: 9px;
+  height: 9px;
+  background: var(--event-color, var(--color-accent));
+  border-radius: 50%;
+  content: "";
+}
+
+.event-card-title { overflow: hidden; margin: 0; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.event-card-date, .event-card-meta, .event-card-footer { margin: 0; color: var(--color-muted); font-size: 12px; }
+.event-card-meta, .event-card-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+.event-card-footer { color: var(--color-text); }
+.event-card-location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.event-card[hidden] { display: none; }
+
+.event-filter-empty {
+  margin: 16px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
 /* Calendar */
 
 #calendar-panel {
