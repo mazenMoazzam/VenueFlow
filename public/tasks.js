@@ -315,7 +315,10 @@ export async function createTaskPanel(container) {
   });
   taskToggle.addEventListener("click", () => {
     const expanded = taskToggle.getAttribute("aria-expanded") === "true";
-    taskToggle.setAttribute("aria-expanded", String(!expanded));
+    const nextExpanded = !expanded;
+    taskToggle.setAttribute("aria-expanded", String(nextExpanded));
+    taskToggle.setAttribute("aria-label", nextExpanded ? "Close add task form" : "Add task");
+    taskToggle.textContent = nextExpanded ? "−" : "+";
     formHost.hidden = expanded;
     if (!expanded) taskForm?.title.focus();
   });
