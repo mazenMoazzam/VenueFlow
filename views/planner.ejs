@@ -176,6 +176,7 @@
           <div><dt>Status</dt><dd id="event-details-status">—</dd></div>
         </dl>
         <button class="event-location-map" id="event-location-map" type="button" aria-label="Show larger map" hidden>
+          <span class="event-map-status" id="event-location-map-status">Loading map…</span>
           <img id="event-location-map-image" alt="" />
         </button>
         <p class="event-details-shared" id="event-details-shared" hidden></p>
@@ -203,7 +204,10 @@
         <button class="dialog-close" id="close-event-map" type="button" aria-label="Close map">×</button>
       </div>
       <div class="event-map-content">
-        <img id="event-map-image" alt="" />
+        <div class="event-map-frame">
+          <span class="event-map-status" id="event-map-status">Loading map…</span>
+          <img id="event-map-image" alt="" />
+        </div>
         <a class="button button-secondary" id="event-map-directions" target="_blank" rel="noopener">Open in Google Maps</a>
       </div>
     </dialog>

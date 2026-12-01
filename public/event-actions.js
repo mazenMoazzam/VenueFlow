@@ -11,7 +11,10 @@ if (detailsDialog) {
   const deleteButton = document.getElementById("delete-event");
   const mapButton = document.getElementById("event-location-map");
   const mapPreview = document.getElementById("event-location-map-image");
+  const mapPreviewStatus = document.getElementById("event-location-map-status");
   const mapDialog = document.getElementById("event-map-dialog");
+  const mapImage = document.getElementById("event-map-image");
+  const mapStatus = document.getElementById("event-map-status");
   let selectedEvent = null;
 
   function setText(id, value) {
@@ -28,21 +31,30 @@ if (detailsDialog) {
     return `/api/places/map?size=${size}&location=${encodeURIComponent(location)}`;
   }
 
+  function loadMapImage(image, status, url) {
+    if (image.getAttribute("src") === url && image.complete && image.naturalWidth) return;
+    status.textContent = "Loading map…";
+    status.hidden = false;
+    image.src = url;
+  }
+
+  function preloadLargeMap() {
+    if (selectedEvent?.location) new Image().src = mapImageUrl(selectedEvent.location, "large");
+  }
+
   function showLocationMap(location) {
-    mapButton.hidden = true;
-    mapPreview.removeAttribute("src");
-    if (!location) return;
+    mapButton.hidden = !location;
+    if (!location) return mapPreview.removeAttribute("src");
     mapPreview.alt = `Map of ${location}`;
-    mapPreview.src = mapImageUrl(location, "small");
+    loadMapImage(mapPreview, mapPreviewStatus, mapImageUrl(location, "small"));
   }
 
   function openLocationMap() {
     const location = selectedEvent?.location;
     if (!location) return;
     document.getElementById("event-map-title").textContent = location;
-    const mapImage = document.getElementById("event-map-image");
     mapImage.alt = `Map of ${location}`;
-    mapImage.src = mapImageUrl(location, "large");
+    loadMapImage(mapImage, mapStatus, mapImageUrl(location, "large"));
     document.getElementById("event-map-directions").href =
       `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
     mapDialog.showModal();
@@ -105,8 +117,12 @@ if (detailsDialog) {
     if (event.target === detailsDialog) closeDetails();
   });
 
-  mapPreview.addEventListener("load", () => { mapButton.hidden = false; });
+  mapPreview.addEventListener("load", () => { mapPreviewStatus.hidden = true; });
   mapPreview.addEventListener("error", () => { mapButton.hidden = true; });
+  mapImage.addEventListener("load", () => { mapStatus.hidden = true; });
+  mapImage.addEventListener("error", () => { mapStatus.textContent = "Couldn't find this location on the map."; });
+  mapButton.addEventListener("pointerenter", preloadLargeMap);
+  mapButton.addEventListener("focus", preloadLargeMap);
   mapButton.addEventListener("click", openLocationMap);
   document.getElementById("close-event-map").addEventListener("click", () => mapDialog.close());
   mapDialog.addEventListener("click", (event) => {
