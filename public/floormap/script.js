@@ -10,8 +10,16 @@ fabric.Object.prototype.cornerStyle = 'circle';
 fabric.Object.prototype.cornerSize = 8;
 fabric.Object.prototype.padding = 0;
 
-const CANVAS_BASE_WIDTH = 800;
-const CANVAS_BASE_HEIGHT = 600;
+const CANVAS_MAX_WIDTH = 800;
+const CANVAS_MAX_HEIGHT = 600;
+
+let roomWidth = 18;
+let roomLength = 12;
+let roomUnit = 'm';
+let pixelsPerUnit = Math.min(CANVAS_MAX_WIDTH / roomWidth, CANVAS_MAX_HEIGHT / roomLength);
+let CANVAS_BASE_WIDTH = Math.round(roomWidth * pixelsPerUnit);
+let CANVAS_BASE_HEIGHT = Math.round(roomLength * pixelsPerUnit);
+let GRID_SIZE = pixelsPerUnit / 2;
 
 const canvas = new fabric.Canvas('c', {
   width: CANVAS_BASE_WIDTH,
@@ -19,18 +27,138 @@ const canvas = new fabric.Canvas('c', {
 });
 fabric.Object.prototype.controls.mtr = createRotationControl();
 
+let canvasZoom = 1;
+let showGrid = true;
+let snapToGrid = false;
+
+const FT_PER_METER = 3.28084;
+
+function pxToUnits(px) {
+  return px / pixelsPerUnit;
+}
+
+function unitsToPx(units) {
+  return units * pixelsPerUnit;
+}
+
+function formatUnits(units) {
+  return Number(units.toFixed(2));
+}
+
+function updateUnitLabels() {
+  document.querySelectorAll('[data-unit-label]').forEach((el) => {
+    el.textContent = roomUnit;
+  });
+}
+
+function updateRulersAndScaleBar() {
+  const rulerTop = document.getElementById('ruler-top');
+  const rulerLeft = document.getElementById('ruler-left');
+  const scaleLine = document.getElementById('scale-bar-line');
+  const scaleLabel = document.getElementById('scale-bar-label');
+  const stepPx = pixelsPerUnit * canvasZoom;
+
+  if (rulerTop) {
+    rulerTop.style.width = `${canvas.getWidth()}px`;
+    rulerTop.innerHTML = '';
+    const tickStep = roomWidth > 60 ? 10 : roomWidth > 30 ? 5 : roomWidth > 16 ? 2 : 1;
+    for (let u = 0; u <= roomWidth; u += tickStep) {
+      const tick = document.createElement('span');
+      tick.className = 'ruler-tick-x';
+      tick.style.left = `${u * stepPx}px`;
+      tick.textContent = u;
+      rulerTop.appendChild(tick);
+    }
+  }
+
+  if (rulerLeft) {
+    rulerLeft.style.height = `${canvas.getHeight()}px`;
+    rulerLeft.innerHTML = '';
+    const tickStep = roomLength > 60 ? 10 : roomLength > 30 ? 5 : roomLength > 16 ? 2 : 1;
+    for (let u = 0; u <= roomLength; u += tickStep) {
+      const tick = document.createElement('span');
+      tick.className = 'ruler-tick-y';
+      tick.style.top = `${u * stepPx}px`;
+      tick.textContent = u;
+      rulerLeft.appendChild(tick);
+    }
+  }
+
+  if (scaleLine && scaleLabel) {
+    const scaleUnits = roomUnit === 'ft' ? 5 : 2;
+    scaleLine.style.width = `${Math.max(16, Math.round(scaleUnits * stepPx))}px`;
+    scaleLabel.textContent = `${scaleUnits} ${roomUnit}`;
+  }
+}
+
+function recomputeRoomMetrics({ rescaleObjects = true } = {}) {
+  const prevPixelsPerUnit = pixelsPerUnit;
+  pixelsPerUnit = Math.min(CANVAS_MAX_WIDTH / roomWidth, CANVAS_MAX_HEIGHT / roomLength);
+  CANVAS_BASE_WIDTH = Math.round(roomWidth * pixelsPerUnit);
+  CANVAS_BASE_HEIGHT = Math.round(roomLength * pixelsPerUnit);
+  GRID_SIZE = roomUnit === 'm' ? pixelsPerUnit / 2 : pixelsPerUnit;
+
+  if (rescaleObjects && prevPixelsPerUnit > 0 && prevPixelsPerUnit !== pixelsPerUnit) {
+    const factor = pixelsPerUnit / prevPixelsPerUnit;
+    canvas.getObjects().forEach((obj) => {
+      obj.set({
+        left: obj.left * factor,
+        top: obj.top * factor
+      });
+      if (obj.type === 'polygon') {
+        const w = Math.max(10, obj.width * obj.scaleX * factor);
+        const h = Math.max(10, obj.height * obj.scaleY * factor);
+        obj.set({
+          points: getRegularPolygonPoints(obj.sides || 4, w, h),
+          width: w,
+          height: h,
+          scaleX: 1,
+          scaleY: 1,
+          pathOffset: { x: 0, y: 0 }
+        });
+      } else if (obj.type === 'ellipse') {
+        obj.set({
+          rx: Math.max(5, obj.rx * obj.scaleX * factor),
+          ry: Math.max(5, obj.ry * obj.scaleY * factor),
+          scaleX: 1,
+          scaleY: 1
+        });
+      }
+      obj.setCoords();
+    });
+  }
+
+  canvas.getObjects().forEach((obj) => clampToBounds(obj));
+  updateUnitLabels();
+  resizeCanvas();
+  updatePropertiesPanel();
+}
+
+function updateGridVisuals() {
+  const container = canvas.wrapperEl;
+  if (!container) return;
+  const majorUnits = roomUnit === 'm' ? 1 : 5;
+  container.classList.toggle('has-grid', showGrid);
+  container.style.setProperty('--grid-size', `${GRID_SIZE * canvasZoom}px`);
+  container.style.setProperty('--grid-major-size', `${pixelsPerUnit * majorUnits * canvasZoom}px`);
+}
+
 function resizeCanvas() {
   const wrapper = document.querySelector('.canvas-wrapper');
   if (!wrapper) return;
-  const padding = 32;
+  const padding = 56;
   const availableWidth = wrapper.clientWidth - padding;
   if (availableWidth <= 0) return;
   const scale = Math.min(1, availableWidth / CANVAS_BASE_WIDTH);
+  canvasZoom = scale;
   canvas.setDimensions({
     width: Math.round(CANVAS_BASE_WIDTH * scale),
     height: Math.round(CANVAS_BASE_HEIGHT * scale)
   });
   canvas.setZoom(scale);
+  updateGridVisuals();
+  updateRulersAndScaleBar();
+  canvas.calcOffset();
   canvas.requestRenderAll();
 }
 
@@ -51,7 +179,14 @@ let isHistoryProcessing = false;
 let isInitializing = true;
 
 function getCanvasData() {
-  return canvas.toJSON(SERIALIZED_PROPS);
+  return {
+    ...canvas.toJSON(SERIALIZED_PROPS),
+    room: {
+      width: roomWidth,
+      length: roomLength,
+      unit: roomUnit
+    }
+  };
 }
 
 function saveState() {
@@ -162,6 +297,7 @@ dropTarget.addEventListener('drop', async (e) => {
     canvas.add(shape);
     clampToBounds(shape);
     canvas.setActiveObject(shape);
+    canvas.requestRenderAll();
     saveState();
 
     if (payload.fromPresetsTab && payload.presetId) {
@@ -287,6 +423,12 @@ window.addEventListener('keydown', (e) => {
 });
 
 canvas.on('object:moving', (e) => {
+  if (snapToGrid && e.target) {
+    e.target.set({
+      left: Math.round(e.target.left / GRID_SIZE) * GRID_SIZE,
+      top: Math.round(e.target.top / GRID_SIZE) * GRID_SIZE
+    });
+  }
   clampToBounds(e.target);
 });
 
@@ -575,8 +717,8 @@ function setShapeDimension(active, isWidth, val) {
         scaleY: 1,
         pathOffset: { x: 0, y: 0 }
       });
-      if (document.activeElement !== propWidth) propWidth.value = wVal;
-      if (document.activeElement !== propLength) propLength.value = hVal;
+      if (document.activeElement !== propWidth) propWidth.value = formatUnits(pxToUnits(wVal));
+      if (document.activeElement !== propLength) propLength.value = formatUnits(pxToUnits(hVal));
     } else {
       const wVal = isWidth ? val : Math.round(active.width * active.scaleX);
       const hVal = isWidth ? Math.round(active.height * active.scaleY) : val;
@@ -613,8 +755,8 @@ function setShapeDimension(active, isWidth, val) {
         scaleX: 1,
         scaleY: 1
       });
-      if (document.activeElement !== propWidth) propWidth.value = wVal;
-      if (document.activeElement !== propLength) propLength.value = hVal;
+      if (document.activeElement !== propWidth) propWidth.value = formatUnits(pxToUnits(wVal));
+      if (document.activeElement !== propLength) propLength.value = formatUnits(pxToUnits(hVal));
     } else {
       active.set(isWidth ? 'rx' : 'ry', val / 2);
       active.set(isWidth ? 'scaleX' : 'scaleY', 1);
@@ -677,8 +819,16 @@ function bindNumericInput(input, getBounds, onApply) {
   });
 }
 
-bindNumericInput(propWidth, () => ({ min: 20, max: CANVAS_BASE_WIDTH }), (active, val) => setShapeDimension(active, true, val));
-bindNumericInput(propLength, () => ({ min: 20, max: CANVAS_BASE_HEIGHT }), (active, val) => setShapeDimension(active, false, val));
+bindNumericInput(
+  propWidth,
+  () => ({ min: Math.max(0.2, formatUnits(pxToUnits(15))), max: roomWidth }),
+  (active, unitVal) => setShapeDimension(active, true, unitsToPx(unitVal))
+);
+bindNumericInput(
+  propLength,
+  () => ({ min: Math.max(0.2, formatUnits(pxToUnits(15))), max: roomLength }),
+  (active, unitVal) => setShapeDimension(active, false, unitsToPx(unitVal))
+);
 bindNumericInput(
   propSides,
   () => ({ min: 3, max: 20 }),
@@ -826,10 +976,10 @@ function updatePropertiesPanel() {
     propShapeType.value = isPolygon ? 'polygon' : 'circle';
   }
 
-  const w = Math.round((isCircle ? active.rx * 2 : active.width) * active.scaleX);
-  const h = Math.round((isCircle ? active.ry * 2 : active.height) * active.scaleY);
-  if (document.activeElement !== propWidth) propWidth.value = w;
-  if (document.activeElement !== propLength) propLength.value = h;
+  const w = (isCircle ? active.rx * 2 : active.width) * active.scaleX;
+  const h = (isCircle ? active.ry * 2 : active.height) * active.scaleY;
+  if (document.activeElement !== propWidth) propWidth.value = formatUnits(pxToUnits(w));
+  if (document.activeElement !== propLength) propLength.value = formatUnits(pxToUnits(h));
 
   if (sidesGroup) sidesGroup.style.display = isPolygon ? 'flex' : 'none';
   if (ratioGroup) ratioGroup.style.display = 'flex';
@@ -1132,11 +1282,13 @@ function resetHistoryToCurrent() {
 }
 
 function finishCanvasLoad() {
-  canvas.renderAll();
-  isHistoryProcessing = false;
-  resetHistoryToCurrent();
-  updatePropertiesPanel();
-  updateContextMenuState();
+  canvas.setBackgroundColor(null, () => {
+    canvas.renderAll();
+    isHistoryProcessing = false;
+    resetHistoryToCurrent();
+    updatePropertiesPanel();
+    updateContextMenuState();
+  });
 }
 
 async function refreshFloormapList() {
@@ -1185,6 +1337,13 @@ async function loadFloormap(id) {
 
     isHistoryProcessing = true;
     canvas.discardActiveObject();
+    if (data.canvas_data?.room) {
+      roomWidth = Number(data.canvas_data.room.width) || 18;
+      roomLength = Number(data.canvas_data.room.length) || 12;
+      roomUnit = data.canvas_data.room.unit === 'ft' ? 'ft' : 'm';
+      syncRoomInputs();
+      recomputeRoomMetrics({ rescaleObjects: false });
+    }
     canvas.loadFromJSON(data.canvas_data, () => {
       resizeCanvas();
       finishCanvasLoad();
@@ -1260,6 +1419,11 @@ function startNewFloormap() {
   currentFloormapId = null;
   currentIsTemplate = !initialEventId;
   pendingFloorplanObjectIds.clear();
+  roomWidth = 18;
+  roomLength = 12;
+  roomUnit = 'm';
+  syncRoomInputs();
+  recomputeRoomMetrics();
   if (floormapNameInput) floormapNameInput.value = 'Untitled Floor Plan';
   if (floormapSelect) floormapSelect.value = '';
   syncUrlId(null);
@@ -1290,6 +1454,70 @@ if (floormapSelect) {
 if (btnNew) btnNew.addEventListener('click', startNewFloormap);
 if (btnSave) btnSave.addEventListener('click', () => saveFloormap());
 if (btnSaveTemplate) btnSaveTemplate.addEventListener('click', () => saveFloormap({ saveAsNewTemplate: true }));
+
+const btnGrid = document.getElementById('btn-grid');
+const btnSnap = document.getElementById('btn-snap');
+const roomWidthInput = document.getElementById('room-width');
+const roomLengthInput = document.getElementById('room-length');
+const roomUnitSelect = document.getElementById('room-unit');
+
+function syncRoomInputs() {
+  if (roomWidthInput) roomWidthInput.value = roomWidth;
+  if (roomLengthInput) roomLengthInput.value = roomLength;
+  if (roomUnitSelect) roomUnitSelect.value = roomUnit;
+}
+
+if (roomWidthInput) {
+  roomWidthInput.addEventListener('change', () => {
+    const val = Math.min(200, Math.max(2, parseFloat(roomWidthInput.value) || 18));
+    roomWidth = val;
+    roomWidthInput.value = val;
+    recomputeRoomMetrics();
+    saveState();
+  });
+}
+
+if (roomLengthInput) {
+  roomLengthInput.addEventListener('change', () => {
+    const val = Math.min(200, Math.max(2, parseFloat(roomLengthInput.value) || 12));
+    roomLength = val;
+    roomLengthInput.value = val;
+    recomputeRoomMetrics();
+    saveState();
+  });
+}
+
+if (roomUnitSelect) {
+  roomUnitSelect.addEventListener('change', () => {
+    const nextUnit = roomUnitSelect.value === 'ft' ? 'ft' : 'm';
+    if (nextUnit !== roomUnit) {
+      const factor = nextUnit === 'ft' ? FT_PER_METER : 1 / FT_PER_METER;
+      roomWidth = Number((roomWidth * factor).toFixed(1));
+      roomLength = Number((roomLength * factor).toFixed(1));
+      roomUnit = nextUnit;
+      syncRoomInputs();
+      recomputeRoomMetrics({ rescaleObjects: false });
+      saveState();
+    }
+  });
+}
+
+if (btnGrid) {
+  btnGrid.addEventListener('click', () => {
+    showGrid = !showGrid;
+    btnGrid.classList.toggle('is-active', showGrid);
+    btnGrid.setAttribute('aria-pressed', String(showGrid));
+    updateGridVisuals();
+  });
+}
+
+if (btnSnap) {
+  btnSnap.addEventListener('click', () => {
+    snapToGrid = !snapToGrid;
+    btnSnap.classList.toggle('is-active', snapToGrid);
+    btnSnap.setAttribute('aria-pressed', String(snapToGrid));
+  });
+}
 
 resizeCanvas();
 saveState();

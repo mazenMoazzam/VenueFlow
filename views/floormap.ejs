@@ -95,9 +95,44 @@
               <span>Reset</span>
             </button>
           </div>
+          <div class="toolbar-separator"></div>
+          <div class="toolbar-group">
+            <button type="button" id="btn-grid" class="toolbar-btn is-active" title="Toggle grid" aria-pressed="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18"/>
+                <path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
+              </svg>
+              <span>Grid</span>
+            </button>
+            <button type="button" id="btn-snap" class="toolbar-btn" title="Snap objects to grid" aria-pressed="false">
+              <span>Snap</span>
+            </button>
+          </div>
+          <div class="toolbar-separator"></div>
+          <div class="toolbar-group toolbar-room-size">
+            <span class="toolbar-label">Floor</span>
+            <input type="number" id="room-width" class="toolbar-num-input" min="2" max="200" step="0.5" value="18" title="Floor width">
+            <span class="toolbar-times">×</span>
+            <input type="number" id="room-length" class="toolbar-num-input" min="2" max="200" step="0.5" value="12" title="Floor length">
+            <select id="room-unit" class="toolbar-unit-select" title="Unit">
+              <option value="m">m</option>
+              <option value="ft">ft</option>
+            </select>
+          </div>
         </div>
         <div class="canvas-wrapper">
-          <canvas id="c" width="800" height="600"></canvas>
+          <div class="canvas-ruler-layout">
+            <div class="ruler-corner"></div>
+            <div id="ruler-top" class="ruler-top"></div>
+            <div id="ruler-left" class="ruler-left"></div>
+            <div class="canvas-stage">
+              <canvas id="c" width="800" height="600"></canvas>
+            </div>
+          </div>
+          <div class="canvas-scale-bar">
+            <span id="scale-bar-line" class="scale-bar-line"></span>
+            <span id="scale-bar-label" class="scale-bar-label">2 m</span>
+          </div>
         </div>
       </section>
 
@@ -129,13 +164,15 @@
               <div class="dimension-field">
                 <span class="field-label">Width</span>
                 <div class="input-with-unit">
-                  <input id="prop-width" type="number" min="20" max="800" class="dimension-input">
+                  <input id="prop-width" type="number" min="0.2" max="200" step="0.1" class="dimension-input">
+                  <span class="unit-suffix" data-unit-label>m</span>
                 </div>
               </div>
               <div class="dimension-field">
                 <span class="field-label">Length</span>
                 <div class="input-with-unit">
-                  <input id="prop-length" type="number" min="20" max="600" class="dimension-input">
+                  <input id="prop-length" type="number" min="0.2" max="200" step="0.1" class="dimension-input">
+                  <span class="unit-suffix" data-unit-label>m</span>
                 </div>
               </div>
             </div>
