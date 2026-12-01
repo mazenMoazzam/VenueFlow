@@ -7,7 +7,17 @@ const dialog = document.getElementById("create-event-dialog");
 const formTitle = document.getElementById("create-event-title");
 const floorplanField = document.getElementById("create-event-floorplan-field");
 const floorplanSelect = document.getElementById("create-event-floorplan");
+const editFpRow = document.getElementById("edit-event-fp-row");
+const editFpName = document.getElementById("edit-event-fp-name");
+const editFpCreateActions = document.getElementById("edit-event-fp-create-actions");
+const editFpManageActions = document.getElementById("edit-event-fp-manage-actions");
+const editFpTemplateSelect = document.getElementById("edit-event-fp-template-select");
+const editFpUseTemplateBtn = document.getElementById("edit-event-fp-use-template");
+const editFpCreateBtn = document.getElementById("edit-event-fp-create");
+const editFpEditLink = document.getElementById("edit-event-fp-edit");
+const editFpDeleteBtn = document.getElementById("edit-event-fp-delete");
 let editingEventId = null;
+let editingFloorplanId = null;
 
 async function loadFloorplanTemplates() {
   if (!floorplanSelect) return;
@@ -15,6 +25,7 @@ async function loadFloorplanTemplates() {
     const res = await fetch("/api/floormaps?template=true");
     if (!res.ok) return;
     const templates = await res.json();
+    const currentValue = floorplanSelect.value;
 
     floorplanSelect.innerHTML = `
       <option value="">None for now</option>
@@ -31,6 +42,9 @@ async function loadFloorplanTemplates() {
       });
       floorplanSelect.appendChild(group);
     }
+    if (currentValue && floorplanSelect.querySelector(`option[value="${CSS.escape(currentValue)}"]`)) {
+      floorplanSelect.value = currentValue;
+    }
   } catch {
     // Keep default options if template fetch fails
   }
@@ -38,11 +52,13 @@ async function loadFloorplanTemplates() {
 
 function resetFormMode() {
   editingEventId = null;
+  editingFloorplanId = null;
   form.reset();
   clearErrors(errorList);
   formTitle.textContent = "Create event";
   submitButton.textContent = "Create event";
   if (floorplanField) floorplanField.hidden = false;
+  if (editFpRow) editFpRow.hidden = true;
   loadFloorplanTemplates();
 }
 
@@ -51,6 +67,54 @@ function localDateTimeValue(value) {
   const date = new Date(value);
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
   return date.toISOString().slice(0, 16);
+}
+
+async function renderEditFloorplanRow(eventId, floorplanId) {
+  if (!editFpRow || !editFpName || !editFpCreateActions || !editFpManageActions) return;
+  editingFloorplanId = floorplanId || null;
+  editFpRow.hidden = false;
+  editFpCreateActions.hidden = true;
+  editFpManageActions.hidden = true;
+
+  if (editingFloorplanId) {
+    editFpName.value = "Loading…";
+    editFpName.readOnly = true;
+    editFpManageActions.hidden = false;
+    try {
+      const res = await fetch(`/api/floormaps/${encodeURIComponent(editingFloorplanId)}`);
+      if (res.ok) {
+        const fm = await res.json();
+        editFpName.value = fm.name || "Floor plan";
+      } else {
+        editFpName.value = "Floor plan";
+      }
+    } catch {
+      editFpName.value = "Floor plan";
+    }
+    editFpName.readOnly = false;
+    return;
+  }
+
+  editFpName.value = "None";
+  editFpName.readOnly = true;
+  editFpCreateActions.hidden = false;
+  if (editFpTemplateSelect) {
+    editFpTemplateSelect.innerHTML = '<option value="">Template…</option>';
+    try {
+      const res = await fetch("/api/floormaps?template=true");
+      if (res.ok) {
+        const templates = await res.json();
+        templates.forEach((tpl) => {
+          const opt = document.createElement("option");
+          opt.value = String(tpl.id);
+          opt.textContent = tpl.name;
+          editFpTemplateSelect.appendChild(opt);
+        });
+      }
+    } catch {
+      // Keep default option
+    }
+  }
 }
 
 export function openEditEvent(event) {
@@ -66,13 +130,8 @@ export function openEditEvent(event) {
   clearErrors(errorList);
   formTitle.textContent = "Edit event";
   submitButton.textContent = "Save changes";
-  if (floorplanField) {
-    floorplanField.hidden = Boolean(event.floorplan_id);
-    if (!event.floorplan_id) {
-      floorplanSelect.value = "";
-      loadFloorplanTemplates();
-    }
-  }
+  if (floorplanField) floorplanField.hidden = true;
+  renderEditFloorplanRow(event.id, event.floorplan_id);
   dialog.showModal();
 }
 
@@ -153,25 +212,47 @@ function readFormValues() {
 
 async function applyInitialFloorplan(eventBody, choice) {
   if (!choice) return null;
-  if (choice === "blank") {
-    return `/floormap?eventId=${encodeURIComponent(eventBody.id)}`;
+  let canvasData = {
+    version: "5.3.1",
+    objects: [],
+    room: { width: 18, length: 12, unit: "m" }
+  };
+
+  if (choice !== "blank") {
+    const tplRes = await fetch(`/api/floormaps/${encodeURIComponent(choice)}`);
+    if (tplRes.ok) {
+      const tpl = await tplRes.json();
+      canvasData = tpl.canvas_data || canvasData;
+    }
   }
 
-  const tplRes = await fetch(`/api/floormaps/${encodeURIComponent(choice)}`);
-  if (tplRes.ok) {
-    const tpl = await tplRes.json();
-    await fetch("/api/floormaps", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: `${eventBody.name} Floor Plan`,
-        is_template: false,
-        event_id: eventBody.id,
-        canvas_data: tpl.canvas_data
-      })
-    });
+  const createRes = await fetch("/api/floormaps", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: `${eventBody.name} Floor Plan`,
+      is_template: false,
+      event_id: eventBody.id,
+      canvas_data: canvasData
+    })
+  });
+
+  if (!createRes.ok) {
+    throw new Error("Unable to attach floor plan");
   }
+
   return `/floormap?eventId=${encodeURIComponent(eventBody.id)}`;
+}
+
+async function saveFloorplanNameIfEditing() {
+  if (!editingEventId || !editingFloorplanId || !editFpName || editFpName.readOnly) return;
+  const trimmed = editFpName.value.trim();
+  if (!trimmed) return;
+  await fetch(`/api/floormaps/${encodeURIComponent(editingFloorplanId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: trimmed })
+  });
 }
 
 async function submitEvent(submission) {
@@ -192,6 +273,8 @@ async function submitEvent(submission) {
       showErrors(errorList, body.errors || ["Unable to create the event."]);
       return;
     }
+
+    await saveFloorplanNameIfEditing();
 
     if (dialog) {
       if (floorplanChoice) {
@@ -218,3 +301,99 @@ async function submitEvent(submission) {
 }
 
 form.addEventListener("submit", submitEvent);
+loadFloorplanTemplates();
+
+async function createFloorplanInEditor(templateId = null) {
+  if (!editingEventId) return;
+  const eventName = form.elements.namedItem("name").value.trim() || "Event";
+  let canvasData = { version: "5.3.1", objects: [], room: { width: 18, length: 12, unit: "m" } };
+
+  if (templateId) {
+    const tplRes = await fetch(`/api/floormaps/${encodeURIComponent(templateId)}`);
+    if (!tplRes.ok) return;
+    const tpl = await tplRes.json();
+    canvasData = tpl.canvas_data || canvasData;
+  }
+
+  const res = await fetch("/api/floormaps", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: `${eventName} Floor Plan`,
+      is_template: false,
+      event_id: editingEventId,
+      canvas_data: canvasData
+    })
+  });
+  if (res.ok) {
+    const created = await res.json();
+    await renderEditFloorplanRow(editingEventId, created.id);
+  }
+}
+
+if (editFpCreateBtn) {
+  editFpCreateBtn.addEventListener("click", async () => {
+    editFpCreateBtn.disabled = true;
+    try {
+      await createFloorplanInEditor(null);
+    } finally {
+      editFpCreateBtn.disabled = false;
+    }
+  });
+}
+
+if (editFpUseTemplateBtn) {
+  editFpUseTemplateBtn.addEventListener("click", async () => {
+    const templateId = editFpTemplateSelect?.value;
+    if (!templateId) return;
+    editFpUseTemplateBtn.disabled = true;
+    try {
+      await createFloorplanInEditor(templateId);
+    } finally {
+      editFpUseTemplateBtn.disabled = false;
+    }
+  });
+}
+
+if (editFpEditLink) {
+  editFpEditLink.addEventListener("click", async () => {
+    if (!editingEventId) return;
+    editFpEditLink.disabled = true;
+    clearErrors(errorList);
+    try {
+      const response = await fetch(`/api/events/${encodeURIComponent(editingEventId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(readFormValues())
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        showErrors(errorList, body.errors || ["Unable to save event changes."]);
+        return;
+      }
+      await saveFloorplanNameIfEditing();
+      window.location.href = `/floormap?eventId=${encodeURIComponent(editingEventId)}`;
+    } catch {
+      showErrors(errorList, ["Unable to save event changes. Please try again."]);
+    } finally {
+      editFpEditLink.disabled = false;
+    }
+  });
+}
+
+if (editFpDeleteBtn) {
+  editFpDeleteBtn.addEventListener("click", async () => {
+    if (!editingEventId || !editingFloorplanId) return;
+    editFpDeleteBtn.disabled = true;
+    try {
+      const res = await fetch(`/api/floormaps/${encodeURIComponent(editingFloorplanId)}`, {
+        method: "DELETE"
+      });
+      if (res.ok) {
+        await renderEditFloorplanRow(editingEventId, null);
+      }
+    } finally {
+      editFpDeleteBtn.disabled = false;
+    }
+  });
+}

@@ -160,6 +160,23 @@
             <option value="blank">Blank floor plan (open editor)</option>
           </select>
         </label>
+        <div class="event-fp-row" id="edit-event-fp-row" hidden>
+          <span class="event-fp-label">Floor plan</span>
+          <div class="event-fp-controls">
+            <input class="event-fp-name" id="edit-event-fp-name" type="text" value="None" readonly aria-label="Floor plan name" />
+            <div class="event-fp-actions" id="edit-event-fp-create-actions" hidden>
+              <select id="edit-event-fp-template-select" aria-label="Choose a floor plan template">
+                <option value="">Template…</option>
+              </select>
+              <button class="button button-secondary" id="edit-event-fp-use-template" type="button">Use template</button>
+              <button class="button button-primary" id="edit-event-fp-create" type="button">Create new</button>
+            </div>
+            <div class="event-fp-actions" id="edit-event-fp-manage-actions" hidden>
+              <button class="button button-secondary" id="edit-event-fp-edit" type="button">Save &amp; edit</button>
+              <button class="button button-danger" id="edit-event-fp-delete" type="button">Delete</button>
+            </div>
+          </div>
+        </div>
         <div class="form-actions">
           <button class="button button-secondary dialog-cancel" type="button">Cancel</button>
           <button type="submit" class="button button-primary">Create event</button>
