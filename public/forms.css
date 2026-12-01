@@ -65,3 +65,33 @@
   background: var(--color-surface);
   border-color: var(--color-border);
 }
+
+.address-field {
+  position: relative;
+}
+
+.address-suggestions {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 10;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 16px rgb(27 29 27 / 12%);
+}
+
+.address-suggestions li {
+  padding: 8px 10px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.address-suggestions li:hover,
+.address-suggestions li[aria-selected="true"] {
+  background: var(--color-bg);
+}

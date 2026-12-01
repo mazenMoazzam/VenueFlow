@@ -139,7 +139,7 @@
           <label class="form-field"><span>Starts</span><input name="starts_at" type="datetime-local" required /></label>
           <label class="form-field"><span>Ends <em>(optional)</em></span><input name="ends_at" type="datetime-local" /></label>
         </div>
-        <label class="form-field"><span>Location <em>(optional)</em></span><input name="location" /></label>
+        <label class="form-field"><span>Location <em>(optional)</em></span><input name="location" data-address-autocomplete /></label>
         <label class="form-field">
           <span>Status</span>
           <select name="status" required>
@@ -223,5 +223,6 @@
     <script type="module" src="/event-filters.js"></script>
     <script type="module" src="/event-actions.js"></script>
     <script type="module" src="/create-event.js"></script>
+    <script type="module" src="/address-autocomplete.js"></script>
   </body>
 </html>
