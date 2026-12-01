@@ -5,6 +5,7 @@ const PgSession = require("connect-pg-simple")(session);
 const emptyRouter = require("./routes/empty");
 const eventsRouter = require("./routes/events");
 const tasksRouter = require("./routes/tasks");
+const floormapsRouter = require("./routes/floormaps");
 const attachDemoUser = require("./middleware/demoUser");
 const authRouter = require("./routes/auth");
 const { requireAuth } = require("./middleware/auth");
@@ -51,6 +52,7 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/empty", emptyRouter);
 app.use("/api/events", requireAuth, eventsRouter);
 app.use("/api/tasks", attachDemoUser, tasksRouter);
+app.use("/api/floormaps", requireAuth, floormapsRouter);
 app.use("/", authRouter);
 
 app.get("/", requireAuth, async (req, res, next) => {
