@@ -57,6 +57,10 @@ app.get("/", requireAuth, (_req, res) => {
   res.render("planner");
 });
 
+app.get("/floormap", requireAuth, (_req, res) => {
+  res.render("floormap");
+});
+
 app.use((_req, res) => {
   res.status(404).send("Page not found");
 });

@@ -4,14 +4,21 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VenueFlow - Floor Plan</title>
-  <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/floormap/style.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
 </head>
 <body>
 
   <header class="topbar">
     <span class="brand"><span class="brand-mark">✳</span> Venueflow</span>
+
+    <div class="topbar-user">
+      <span class="topbar-user-name"><%= user.display_name %></span>
+      <form method="POST" action="/logout">
+        <button class="button-secondary" type="submit">Log out</button>
+      </form>
+    </div>
   </header>
 
   <main class="page">
@@ -150,6 +157,6 @@
     </button>
   </div>
 
-  <script src="script.js"></script>
+  <script src="/floormap/script.js"></script>
 </body>
 </html>
