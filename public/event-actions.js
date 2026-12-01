@@ -9,6 +9,7 @@ if (detailsDialog) {
   const sharedNote = document.getElementById("event-details-shared");
   const editButton = document.getElementById("edit-event-from-details");
   const deleteButton = document.getElementById("delete-event");
+  const budgetLink = document.getElementById("open-event-budget");
   const mapButton = document.getElementById("event-location-map");
   const mapPreview = document.getElementById("event-location-map-image");
   const mapPreviewStatus = document.getElementById("event-location-map-status");
@@ -182,10 +183,10 @@ if (detailsDialog) {
       setText("event-details-attendees", event.expected_attendees === null ? null : Number(event.expected_attendees).toLocaleString());
       setText("event-details-budget", event.budget === null ? null : new Intl.NumberFormat(undefined, { style: "currency", currency: event.currency || "USD" }).format(Number(event.budget)));
       setText("event-details-status", formatStatus(event.status));
-      sharedNote.textContent = `Shared with you by ${event.owner_name}. Only the owner can edit or delete this event.`;
+      sharedNote.textContent = `Shared with you by ${event.owner_name}. You can edit the details; only the owner can delete this event.`;
       sharedNote.hidden = event.is_owner;
-      editButton.hidden = !event.is_owner;
       deleteButton.hidden = !event.is_owner;
+      budgetLink.href = `/events/${encodeURIComponent(event.id)}/budget`;
       detailsMessage.hidden = true;
       detailsContent.hidden = false;
     } catch {
@@ -240,7 +241,7 @@ if (detailsDialog) {
   });
 
   editButton.addEventListener("click", () => {
-    if (!selectedEvent?.is_owner) return;
+    if (!selectedEvent) return;
     detailsDialog.close();
     openEditEvent(selectedEvent);
   });

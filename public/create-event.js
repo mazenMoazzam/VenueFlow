@@ -131,7 +131,12 @@ export function openEditEvent(event) {
   formTitle.textContent = "Edit event";
   submitButton.textContent = "Save changes";
   if (floorplanField) floorplanField.hidden = true;
-  renderEditFloorplanRow(event.id, event.floorplan_id);
+  if (event.is_owner === false) {
+    editingFloorplanId = null;
+    if (editFpRow) editFpRow.hidden = true;
+  } else {
+    renderEditFloorplanRow(event.id, event.floorplan_id);
+  }
   dialog.showModal();
 }
 
