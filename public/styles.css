@@ -145,7 +145,12 @@ body {
   gap: 7px;
   padding: 15px 16px 15px 30px;
   border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
+  transition: background-color 120ms ease;
 }
+
+.event-card:hover { background: #f7f7f2; }
+.event-card:focus-visible { z-index: 1; outline: 2px solid var(--color-accent); outline-offset: -2px; }
 
 .event-card::before {
   position: absolute;
@@ -163,6 +168,37 @@ body {
 .event-card-meta, .event-card-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
 .event-card-footer { color: var(--color-text); }
 .event-card-location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.event-details-dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(88vh, 760px);
+  overflow-y: auto;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 24%);
+}
+
+.event-details-dialog::backdrop { background: rgb(27 29 27 / 38%); backdrop-filter: blur(2px); }
+.event-details-dialog .event-dialog-header { position: sticky; top: 0; z-index: 1; }
+.event-details-dialog .event-dialog-header h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-details-content, .event-delete-confirm { padding: 24px; }
+.event-details-description { margin: 0 0 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.event-details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 0; }
+.event-details-grid dt { margin-bottom: 5px; color: var(--color-muted); font-size: 12px; font-weight: 500; }
+.event-details-grid dd { margin: 0; overflow-wrap: anywhere; }
+.event-details-actions { display: flex; align-items: center; gap: 8px; margin-top: 26px; }
+.event-details-action-spacer { flex: 1; }
+.event-details-message { margin: 16px 24px 0; color: var(--color-muted); }
+.event-delete-confirm { text-align: center; }
+.event-delete-confirm h3 { margin: 0 0 8px; font-size: 20px; }
+.event-delete-confirm p { color: var(--color-muted); }
+.event-delete-confirm[hidden] { display: none; }
+.button-danger { padding: 8px 14px; color: #fff; background: #a33d35; border: 1px solid #a33d35; border-radius: 6px; font: inherit; cursor: pointer; }
+.button-danger:hover { background: #872f29; }
+.button-danger:disabled { opacity: 0.6; cursor: wait; }
 
 .event-card[hidden] { display: none; }
 

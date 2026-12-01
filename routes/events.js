@@ -16,6 +16,7 @@ const {
 } = require("./validation");
 
 const router = express.Router();
+const EVENT_STATUSES = new Set(["planning", "completed", "cancelled"]);
 
 function validateEventInput(input) {
   const errors = [];
@@ -44,6 +45,10 @@ function validateEventInput(input) {
 
   if (!isMissing(input.expected_attendees) && !isPositiveInteger(input.expected_attendees)) {
     errors.push("Expected attendees must be a positive whole number");
+  }
+
+  if (!isMissing(input.status) && !EVENT_STATUSES.has(input.status)) {
+    errors.push("Status must be planning, completed, or cancelled");
   }
 
   if (!isMissing(input.budget) && !isNonNegativeNumber(input.budget)) {

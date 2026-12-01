@@ -28,7 +28,9 @@ function renderEvent(event) {
   showField("event-end", formatWhen(event.ends_at));
   showField("event-location", event.location || null);
   showField("event-attendance", event.expected_attendees);
-  showField("event-status", event.status);
+  showField("event-status", event.status
+    ? event.status.charAt(0).toUpperCase() + event.status.slice(1)
+    : null);
   document.title = event.name + " | VenueFlow";
 }
 
@@ -70,6 +72,7 @@ function setupEditForm(event, eventUrl) {
     form.elements.description.value = event.description || "";
     form.elements.location.value = event.location || "";
     form.elements.expected_attendees.value = event.expected_attendees ?? "";
+    form.elements.status.value = event.status || "planning";
   }
 
   function hideForm() {
@@ -92,6 +95,7 @@ function setupEditForm(event, eventUrl) {
           description: form.elements.description.value,
           location: form.elements.location.value,
           expected_attendees: form.elements.expected_attendees.value,
+          status: form.elements.status.value,
           starts_at: event.starts_at,
           ends_at: event.ends_at,
           budget: event.budget
