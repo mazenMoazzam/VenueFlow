@@ -31,15 +31,33 @@
           <div class="events-heading">
             <h2 class="panel-title">Events</h2>
             <span class="event-count"><%= events.length %></span>
-            <span class="events-sort-label">By date ↓</span>
           </div>
           <% if (events.length === 0) { %>
             <p class="panel-empty events-empty">No events yet.</p>
           <% } else { %>
+            <div class="events-controls">
+              <label>
+                <span class="visually-hidden">Filter events</span>
+                <select id="event-filter">
+                  <option value="all">All events</option>
+                  <option value="upcoming">Upcoming</option>
+                  <option value="past">Past</option>
+                </select>
+              </label>
+              <label>
+                <span class="visually-hidden">Sort events</span>
+                <select id="event-sort">
+                  <option value="date-asc">Soonest date</option>
+                  <option value="date-desc">Latest date</option>
+                  <option value="name-asc">Name A–Z</option>
+                  <option value="budget-desc">Budget: high to low</option>
+                </select>
+              </label>
+            </div>
             <div class="event-list">
               <% const eventColors = ["#2f5d46", "#ad7050", "#8673a1", "#4f8197", "#9a8038"]; %>
               <% events.forEach((event, index) => { %>
-                <article class="event-card" style="--event-color: <%= eventColors[index % eventColors.length] %>">
+                <article class="event-card" data-starts-at="<%= new Date(event.starts_at).toISOString() %>" data-budget="<%= event.budget === null ? "" : Number(event.budget) %>" style="--event-color: <%= eventColors[index % eventColors.length] %>">
                   <h3 class="event-card-title"><%= event.name %></h3>
                   <p class="event-card-date"><%= new Date(event.starts_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) %></p>
                   <div class="event-card-meta">
@@ -55,6 +73,7 @@
                 </article>
               <% }); %>
             </div>
+            <p class="event-filter-empty" id="event-filter-empty" hidden>No events match this filter.</p>
           <% } %>
           <button class="new-event-link" id="open-create-event" type="button">+ New event</button>
         </aside>
@@ -106,6 +125,7 @@
     </dialog>
 
     <script type="module" src="/app.js"></script>
+    <script type="module" src="/event-filters.js"></script>
     <script type="module" src="/create-event.js"></script>
   </body>
 </html>
