@@ -28,8 +28,44 @@
 
       <div class="planner-layout">
         <aside class="panel" id="events-panel">
-          <h2 class="panel-title">Events</h2>
-          <p class="panel-empty">No events yet.</p>
+          <div class="events-heading">
+            <h2 class="panel-title">Events</h2>
+            <span class="event-count"><%= events.length %></span>
+            <span class="events-sort-label">By date ↓</span>
+          </div>
+          <% if (events.length === 0) { %>
+            <p class="panel-empty events-empty">No events yet.</p>
+          <% } else { %>
+            <div class="event-summary">
+              <div>
+                <strong><%= new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(totalBudget) %></strong>
+                <span>Total budget</span>
+              </div>
+              <div>
+                <strong><%= totalAttendees.toLocaleString("en-US") %></strong>
+                <span>Expected attendees</span>
+              </div>
+            </div>
+            <div class="event-list">
+              <% const eventColors = ["#2f5d46", "#ad7050", "#8673a1", "#4f8197", "#9a8038"]; %>
+              <% events.forEach((event, index) => { %>
+                <article class="event-card" style="--event-color: <%= eventColors[index % eventColors.length] %>">
+                  <h3 class="event-card-title"><%= event.name %></h3>
+                  <p class="event-card-date"><%= new Date(event.starts_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) %></p>
+                  <div class="event-card-meta">
+                    <span><%= new Date(event.starts_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) %><% if (event.ends_at) { %>–<%= new Date(event.ends_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) %><% } %></span>
+                    <% if (event.location) { %><span class="event-card-location"><%= event.location %></span><% } %>
+                  </div>
+                  <% if (event.budget !== null || event.expected_attendees !== null) { %>
+                    <div class="event-card-footer">
+                      <% if (event.budget !== null) { %><span><%= new Intl.NumberFormat("en-US", { style: "currency", currency: event.currency || "USD", maximumFractionDigits: 0 }).format(Number(event.budget)) %> budget</span><% } %>
+                      <% if (event.expected_attendees !== null) { %><span><%= Number(event.expected_attendees).toLocaleString("en-US") %> attendees</span><% } %>
+                    </div>
+                  <% } %>
+                </article>
+              <% }); %>
+            </div>
+          <% } %>
           <button class="new-event-link" id="open-create-event" type="button">+ New event</button>
         </aside>
 

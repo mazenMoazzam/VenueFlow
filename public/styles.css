@@ -84,6 +84,83 @@ body {
   text-decoration: none;
 }
 
+.events-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 26px;
+}
+
+.events-heading .panel-title { margin: 0; }
+
+.event-count {
+  display: inline-grid;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  place-items: center;
+  color: var(--color-muted);
+  background: #eeede7;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.events-sort-label {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.events-empty { margin-top: 16px; }
+
+.event-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 16px -16px 0;
+  padding: 14px 16px;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.event-summary > div { display: grid; gap: 3px; min-width: 0; }
+.event-summary > div + div { padding-left: 12px; border-left: 1px solid var(--color-border); }
+.event-summary strong { overflow: hidden; font-size: 18px; font-weight: 600; text-overflow: ellipsis; }
+.event-summary span { color: var(--color-muted); font-size: 12px; }
+
+.event-list {
+  display: grid;
+  max-height: min(65vh, 720px);
+  overflow-y: auto;
+  margin: 0 -16px;
+}
+
+.event-card {
+  position: relative;
+  display: grid;
+  gap: 7px;
+  padding: 15px 16px 15px 30px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.event-card::before {
+  position: absolute;
+  top: 21px;
+  left: 16px;
+  width: 9px;
+  height: 9px;
+  background: var(--event-color, var(--color-accent));
+  border-radius: 50%;
+  content: "";
+}
+
+.event-card-title { overflow: hidden; margin: 0; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.event-card-date, .event-card-meta, .event-card-footer { margin: 0; color: var(--color-muted); font-size: 12px; }
+.event-card-meta, .event-card-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+.event-card-footer { color: var(--color-text); }
+.event-card-location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Calendar */
 
 #calendar-panel {
