@@ -56,13 +56,7 @@ app.use("/", authRouter);
 app.get("/", requireAuth, async (req, res, next) => {
   try {
     const events = await listEventsForUser(req.user.id);
-    const totalBudget = events.reduce((total, event) => total + Number(event.budget || 0), 0);
-    const totalAttendees = events.reduce(
-      (total, event) => total + Number(event.expected_attendees || 0),
-      0
-    );
-
-    res.render("planner", { events, totalBudget, totalAttendees });
+    res.render("planner", { events });
   } catch (error) {
     next(error);
   }

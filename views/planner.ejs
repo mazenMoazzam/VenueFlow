@@ -36,16 +36,6 @@
           <% if (events.length === 0) { %>
             <p class="panel-empty events-empty">No events yet.</p>
           <% } else { %>
-            <div class="event-summary">
-              <div>
-                <strong><%= new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(totalBudget) %></strong>
-                <span>Total budget</span>
-              </div>
-              <div>
-                <strong><%= totalAttendees.toLocaleString("en-US") %></strong>
-                <span>Expected attendees</span>
-              </div>
-            </div>
             <div class="event-list">
               <% const eventColors = ["#2f5d46", "#ad7050", "#8673a1", "#4f8197", "#9a8038"]; %>
               <% events.forEach((event, index) => { %>
