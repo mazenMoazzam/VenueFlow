@@ -81,8 +81,7 @@
         <section class="panel" id="calendar-panel"></section>
 
         <aside class="panel" id="tasks-panel" data-current-user-id="<%= user.id %>">
-          <% const completedTaskCount = tasks.filter((task) => Boolean(task.completed_at)).length; %>
-          <% const openTaskCount = tasks.length - completedTaskCount; %>
+          <% const openTaskCount = tasks.filter((task) => !task.completed_at).length; %>
           <div class="tasks-heading">
             <div class="tasks-title-group">
               <h2 class="panel-title">Tasks</h2>
@@ -122,10 +121,6 @@
             <p class="panel-empty task-empty" id="task-initial-empty"><%= events.length ? "No tasks yet. Add one to keep event plans moving." : "Create an event to start adding tasks." %></p>
           <% } %>
           </div>
-          <footer class="task-progress" id="task-progress" <%= tasks.length === 0 ? "hidden" : "" %>>
-            <div class="task-progress-copy"><span>A little closer to event-ready</span><strong id="task-progress-label"><%= completedTaskCount %> of <%= tasks.length %> done</strong></div>
-            <div class="task-progress-track"><span id="task-progress-fill" style="width: <%= tasks.length ? (completedTaskCount / tasks.length) * 100 : 0 %>%"></span></div>
-          </footer>
         </aside>
       </div>
     </main>

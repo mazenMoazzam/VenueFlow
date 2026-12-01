@@ -1,6 +1,6 @@
 #tasks-panel { padding: 0; overflow: hidden; }
 
-.tasks-heading, .tasks-title-group, .task-progress-copy {
+.tasks-heading, .tasks-title-group {
   display: flex;
   align-items: center;
 }
@@ -43,11 +43,5 @@
 .task-item.is-complete .task-title { color: var(--color-muted); text-decoration: line-through; }
 .task-item.is-complete .task-event-meta, .task-item.is-complete .task-due-date { opacity: .7; }
 .task-empty { padding: 18px 16px; font-size: 12px; line-height: 1.5; }
-
-.task-progress { padding: 13px 16px 15px; border-top: 1px solid var(--color-border); background: #fbfbf8; }
-.task-progress-copy { justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--color-muted); font-size: 10px; }
-.task-progress-copy strong { color: var(--color-accent); font-weight: 600; white-space: nowrap; }
-.task-progress-track { height: 5px; overflow: hidden; border-radius: 999px; background: #e6e8e1; }
-.task-progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--color-accent); transition: width 160ms ease; }
 
 @media (hover: none) { .task-delete { opacity: 1; } }

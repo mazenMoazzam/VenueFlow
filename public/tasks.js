@@ -136,9 +136,6 @@ export async function createTaskPanel(container) {
   const allTab = container.querySelector("#all-tasks-tab");
   const assignedTab = container.querySelector("#assigned-tasks-tab");
   const openCount = container.querySelector("#task-open-count");
-  const progress = container.querySelector("#task-progress");
-  const progressLabel = container.querySelector("#task-progress-label");
-  const progressFill = container.querySelector("#task-progress-fill");
   const taskToggle = container.querySelector("#toggle-task-form");
   const membersToggle = container.querySelector("#toggle-members-form");
   const memberResultDialog = document.getElementById("task-member-result-dialog");
@@ -158,17 +155,13 @@ export async function createTaskPanel(container) {
     events = [];
   }
 
-  function updateProgress() {
-    const completed = tasks.filter((task) => Boolean(task.completed_at)).length;
-    const open = tasks.length - completed;
+  function updateOpenCount() {
+    const open = tasks.filter((task) => !task.completed_at).length;
     openCount.textContent = `${open} open`;
-    progress.hidden = tasks.length === 0;
-    progressLabel.textContent = `${completed} of ${tasks.length} done`;
-    progressFill.style.width = `${tasks.length ? (completed / tasks.length) * 100 : 0}%`;
   }
 
   function renderTasks() {
-    updateProgress();
+    updateOpenCount();
     const visibleTasks = activeTab === "assigned"
       ? tasks.filter((task) => Number(task.assignee_id) === currentUserId)
       : tasks;
