@@ -115,12 +115,11 @@ function resetCanvas() {
   });
 }
 
-const dragItems = document.querySelectorAll('.palette-card, .palette-item');
-dragItems.forEach((item) => {
+function bindPaletteDrag(item, getPayload) {
   item.addEventListener('dragstart', (e) => {
-    const type = item.dataset.type || item.getAttribute('data-type');
+    const payload = getPayload();
     e.dataTransfer.effectAllowed = 'copy';
-    e.dataTransfer.setData('text/plain', type);
+    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
 
     const preview = item.querySelector('.card-preview svg, svg, .card-preview');
     if (preview && e.dataTransfer.setDragImage) {
@@ -128,6 +127,14 @@ dragItems.forEach((item) => {
       e.dataTransfer.setDragImage(preview, rect.width / 2, rect.height / 2);
     }
   });
+}
+
+document.querySelectorAll('.palette-card[data-type]').forEach((item) => {
+  const type = item.dataset.type || item.getAttribute('data-type');
+  bindPaletteDrag(item, () => ({
+    shapeType: type === 'circle' ? 'circle' : 'polygon',
+    sides: 4
+  }));
 });
 
 const dropTarget = document.querySelector('.canvas-wrapper') || canvas.wrapperEl;
@@ -137,31 +144,44 @@ dropTarget.addEventListener('dragover', (e) => {
   e.dataTransfer.dropEffect = 'copy';
 });
 
-dropTarget.addEventListener('drop', (e) => {
+dropTarget.addEventListener('drop', async (e) => {
   e.preventDefault();
 
-  const shapeType = e.dataTransfer.getData('text/plain');
+  const raw = e.dataTransfer.getData('text/plain');
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    payload = { shapeType: raw === 'circle' ? 'circle' : 'polygon', sides: 4 };
+  }
+
   const pointer = canvas.getPointer(e);
-  const shape = createShapeFromDrop(shapeType, pointer.x, pointer.y);
+  const shape = createShape(pointer.x, pointer.y, payload);
 
   if (shape) {
     canvas.add(shape);
     clampToBounds(shape);
     canvas.setActiveObject(shape);
     saveState();
+
+    if (payload.fromPresetsTab && payload.presetId) {
+      if (currentFloormapId) {
+        try {
+          await fetch(`/api/objects/${encodeURIComponent(payload.presetId)}/import`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ floormap_id: currentFloormapId })
+          });
+        } catch (err) {
+          console.error('Failed to import preset into floorplan:', err);
+        }
+      } else {
+        pendingFloorplanObjectIds.add(Number(payload.presetId));
+      }
+      await refreshObjectLists();
+    }
   }
 });
-
-function createShapeFromDrop(dropType, x, y) {
-  if (dropType === 'shape' || dropType === 'polygon') {
-    return createShape(x, y, { shapeType: 'polygon', sides: 4 });
-  }
-  if (dropType === 'circle') {
-    return createShape(x, y, { shapeType: 'circle' });
-  }
-  console.warn(`Unknown shape type: ${dropType}`);
-  return null;
-}
 
 let clipboard = null;
 let pasteOffset = 20;
@@ -1105,6 +1125,7 @@ async function loadFloormap(id) {
       resizeCanvas();
       finishCanvasLoad();
       setSaveStatus(isTemplateIntoEvent ? 'Template loaded (unsaved)' : 'Saved', isTemplateIntoEvent ? '' : 'is-saved');
+      refreshObjectLists();
     });
   } catch (err) {
     console.error('Failed to load floormap:', err);
@@ -1147,10 +1168,24 @@ async function saveFloormap({ saveAsNewTemplate = false } = {}) {
         floormapNameInput.value = saved.name;
       }
       syncUrlId(saved.id);
+
+      if (pendingFloorplanObjectIds.size > 0) {
+        await Promise.all(
+          Array.from(pendingFloorplanObjectIds).map((objId) =>
+            fetch(`/api/objects/${encodeURIComponent(objId)}/import`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ floormap_id: currentFloormapId })
+            })
+          )
+        );
+        pendingFloorplanObjectIds.clear();
+      }
     }
 
     setSaveStatus(saveAsNewTemplate ? 'Template saved' : 'Saved', 'is-saved');
     await refreshFloormapList();
+    await refreshObjectLists();
   } catch (err) {
     console.error('Failed to save floormap:', err);
     setSaveStatus('Save failed', 'is-error');
@@ -1160,6 +1195,7 @@ async function saveFloormap({ saveAsNewTemplate = false } = {}) {
 function startNewFloormap() {
   currentFloormapId = null;
   currentIsTemplate = !initialEventId;
+  pendingFloorplanObjectIds.clear();
   if (floormapNameInput) floormapNameInput.value = 'Untitled Floor Plan';
   if (floormapSelect) floormapSelect.value = '';
   syncUrlId(null);
@@ -1170,6 +1206,7 @@ function startNewFloormap() {
   canvas.setBackgroundColor('#ffffff', () => {
     finishCanvasLoad();
     markUnsaved();
+    refreshObjectLists();
   });
 }
 
@@ -1198,5 +1235,211 @@ isInitializing = false;
 refreshFloormapList().then(() => {
   if (currentFloormapId) {
     loadFloormap(currentFloormapId);
+  } else {
+    refreshObjectLists();
   }
 });
+
+const sidebarTabs = document.querySelectorAll('.sidebar-tab');
+const tabObjectsPanel = document.getElementById('tab-objects');
+const tabPresetsPanel = document.getElementById('tab-presets');
+const floormapObjectsGrid = document.getElementById('floormap-objects-grid');
+const floormapObjectsEmpty = document.getElementById('floormap-objects-empty');
+const presetsGrid = document.getElementById('presets-grid');
+const presetsEmpty = document.getElementById('presets-empty');
+const btnSavePreset = document.getElementById('btn-save-preset');
+const presetStatusEl = document.getElementById('preset-status');
+
+const pendingFloorplanObjectIds = new Set();
+let allPresets = [];
+let floormapObjects = [];
+
+sidebarTabs.forEach((tab) => {
+  tab.addEventListener('click', () => {
+    const target = tab.dataset.tab;
+    sidebarTabs.forEach((t) => {
+      const active = t === tab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    if (tabObjectsPanel) tabObjectsPanel.style.display = target === 'objects' ? 'block' : 'none';
+    if (tabPresetsPanel) tabPresetsPanel.style.display = target === 'presets' ? 'block' : 'none';
+  });
+});
+
+function buildObjectSvg(item) {
+  const size = 28;
+  const pad = 3;
+  const w = Number(item.width) || 70;
+  const h = Number(item.height) || 70;
+  const scale = Math.min((size - pad * 2) / w, (size - pad * 2) / h);
+  const pw = Math.max(6, w * scale);
+  const ph = Math.max(6, h * scale);
+  const cx = size / 2;
+  const cy = size / 2;
+
+  if (item.shape_type === 'circle') {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" xmlns="http://www.w3.org/2000/svg"><ellipse cx="${cx}" cy="${cy}" rx="${(pw / 2).toFixed(1)}" ry="${(ph / 2).toFixed(1)}" fill="#ffffff" stroke="#24222d" stroke-width="1.5"/></svg>`;
+  }
+
+  const pts = getRegularPolygonPoints(Number(item.sides) || 4, pw, ph);
+  const svgPts = pts.map((p) => `${(cx + p.x).toFixed(1)},${(cy + p.y).toFixed(1)}`).join(' ');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" xmlns="http://www.w3.org/2000/svg"><polygon points="${svgPts}" fill="#ffffff" stroke="#24222d" stroke-width="1.5"/></svg>`;
+}
+
+function isObjectInFloorplan(id) {
+  return floormapObjects.some((obj) => Number(obj.id) === Number(id));
+}
+
+function buildObjectCard(item, { fromPresetsTab }) {
+  const alreadyImported = fromPresetsTab && isObjectInFloorplan(item.id);
+  const card = document.createElement('div');
+  card.className = `palette-card${alreadyImported ? ' is-imported' : ''}`;
+  card.draggable = !alreadyImported;
+  if (alreadyImported) {
+    card.title = 'Already in this floor plan';
+  }
+
+  const preview = document.createElement('div');
+  preview.className = 'card-preview';
+  preview.innerHTML = buildObjectSvg(item);
+
+  const label = document.createElement('span');
+  label.className = 'card-name';
+  label.textContent = item.name;
+
+  const removeBtn = document.createElement('button');
+  removeBtn.type = 'button';
+  removeBtn.className = 'card-action-btn';
+  removeBtn.textContent = '×';
+  removeBtn.title = fromPresetsTab ? 'Delete preset' : 'Remove from this floor plan';
+  removeBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!fromPresetsTab && !currentFloormapId) {
+      pendingFloorplanObjectIds.delete(Number(item.id));
+      await refreshObjectLists();
+      return;
+    }
+
+    const url = fromPresetsTab
+      ? `/api/objects/${encodeURIComponent(item.id)}`
+      : `/api/objects/${encodeURIComponent(item.id)}?floormapId=${encodeURIComponent(currentFloormapId)}`;
+    const res = await fetch(url, { method: 'DELETE' });
+    if (res.ok) {
+      pendingFloorplanObjectIds.delete(Number(item.id));
+      await refreshObjectLists();
+    }
+  });
+
+  card.appendChild(preview);
+  card.appendChild(label);
+  card.appendChild(removeBtn);
+
+  if (!alreadyImported) {
+    bindPaletteDrag(card, () => ({
+      presetId: item.id,
+      name: item.name,
+      shapeType: item.shape_type,
+      width: Number(item.width),
+      height: Number(item.height),
+      sides: item.sides ? Number(item.sides) : 4,
+      ratioLocked: item.ratio_locked !== false,
+      fromPresetsTab
+    }));
+  }
+
+  return card;
+}
+
+function renderObjectGrid(gridEl, emptyEl, items, opts) {
+  if (!gridEl) return;
+  gridEl.innerHTML = '';
+  items.forEach((item) => gridEl.appendChild(buildObjectCard(item, opts)));
+  if (emptyEl) emptyEl.style.display = items.length === 0 ? 'block' : 'none';
+}
+
+async function refreshObjectLists() {
+  try {
+    const presetsRes = await fetch('/api/objects');
+    if (presetsRes.ok) {
+      allPresets = await presetsRes.json();
+    }
+
+    if (currentFloormapId) {
+      const fmRes = await fetch(`/api/objects?floormapId=${encodeURIComponent(currentFloormapId)}`);
+      if (fmRes.ok) {
+        floormapObjects = await fmRes.json();
+      }
+    } else {
+      floormapObjects = allPresets.filter((item) => pendingFloorplanObjectIds.has(Number(item.id)));
+    }
+
+    renderObjectGrid(floormapObjectsGrid, floormapObjectsEmpty, floormapObjects, { fromPresetsTab: false });
+
+    const sortedPresets = [...allPresets].sort((a, b) => {
+      const aIn = isObjectInFloorplan(a.id) ? 1 : 0;
+      const bIn = isObjectInFloorplan(b.id) ? 1 : 0;
+      return aIn - bIn;
+    });
+    renderObjectGrid(presetsGrid, presetsEmpty, sortedPresets, { fromPresetsTab: true });
+  } catch (err) {
+    console.error('Failed to load objects/presets:', err);
+  }
+}
+
+function setPresetStatus(text, stateClass = '') {
+  if (!presetStatusEl) return;
+  presetStatusEl.textContent = text;
+  presetStatusEl.className = `preset-status${stateClass ? ` ${stateClass}` : ''}`;
+}
+
+async function saveSelectedAsPreset() {
+  const active = canvas.getActiveObject();
+  if (!active || active.type === 'activeSelection') return;
+
+  const isPolygon = active.type === 'polygon';
+  const payload = {
+    name: (propName?.value || active.name || (isPolygon ? 'Polygon' : 'Circle')).trim(),
+    shape_type: isPolygon ? 'polygon' : 'circle',
+    width: Math.round((isPolygon ? active.width : active.rx * 2) * active.scaleX),
+    height: Math.round((isPolygon ? active.height : active.ry * 2) * active.scaleY),
+    sides: isPolygon ? (active.sides || 4) : null,
+    ratio_locked: active.ratioLocked !== false
+  };
+
+  if (currentFloormapId) {
+    payload.floormap_id = currentFloormapId;
+  }
+
+  if (btnSavePreset) btnSavePreset.disabled = true;
+  try {
+    setPresetStatus('Saving preset...');
+    const res = await fetch('/api/objects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      setPresetStatus('Failed to save preset', 'is-error');
+      return;
+    }
+
+    const created = await res.json();
+    if (!currentFloormapId && created?.id) {
+      pendingFloorplanObjectIds.add(Number(created.id));
+    }
+
+    setPresetStatus('Saved to Presets', 'is-saved');
+    await refreshObjectLists();
+  } catch (err) {
+    console.error('Failed to save preset:', err);
+    setPresetStatus('Failed to save preset', 'is-error');
+  } finally {
+    if (btnSavePreset) btnSavePreset.disabled = false;
+  }
+}
+
+if (btnSavePreset) {
+  btnSavePreset.addEventListener('click', saveSelectedAsPreset);
+}
