@@ -89,12 +89,13 @@ function makeMembersForm(events) {
   email.placeholder = "teammate@example.com";
   const submit = createElement("button", "button button-secondary", "Add teammate");
   submit.type = "submit";
-  const hint = createElement("p", "task-members-hint", "Teammates need an existing Venueflow account. Adding them gives them access to this event's tasks.");
-  form.append(errors, createField("Event", event), createField("Existing account email", email), hint, submit);
-  return { form, errors, event, email, submit };
+  const hint = createElement("p", "task-members-hint", "Teammates need an existing Venueflow account. Adding them gives them access to this event and its tasks.");
+  const emailField = createField("Existing account email", email);
+  form.append(errors, createField("Event", event), emailField, hint, submit);
+  return { form, errors, event, email, emailField, hint, submit };
 }
 
-function makeEventMemberItem(member, onRemove) {
+function makeEventMemberItem(member, onRemove, canManage) {
   const item = createElement("li", "task-member-item");
   const identity = createElement("div", "task-member-identity");
   identity.append(createElement("strong", "task-member-name", member.display_name));
@@ -102,7 +103,7 @@ function makeEventMemberItem(member, onRemove) {
   if (member.is_owner) identity.append(createElement("span", "task-member-owner", "Event owner"));
   item.append(identity);
 
-  if (!member.is_owner) {
+  if (canManage && !member.is_owner) {
     const remove = createElement("button", "task-member-remove", "Remove");
     remove.type = "button";
     remove.setAttribute("aria-label", `Remove ${member.display_name} from this event`);
@@ -231,7 +232,19 @@ export async function createTaskPanel(container) {
     taskForm.submit.disabled = false;
   }
 
+  function canManageSelectedEvent() {
+    const selected = events.find((event) => String(event.id) === membersForm.event.value);
+    return Boolean(selected?.is_owner);
+  }
+
   async function loadEventMembers() {
+    const canManage = canManageSelectedEvent();
+    membersForm.emailField.hidden = !canManage;
+    membersForm.submit.hidden = !canManage;
+    membersForm.hint.textContent = canManage
+      ? "Teammates need an existing Venueflow account. Adding them gives them access to this event and its tasks."
+      : "Only the event owner can add or remove teammates.";
+    clearErrors(membersForm.errors);
     membersList.replaceChildren(createElement("p", "task-members-loading", "Loading event teammates…"));
     try {
       const members = await requestJson(`/api/events/${membersForm.event.value}/members`);
@@ -241,7 +254,7 @@ export async function createTaskPanel(container) {
         return;
       }
       const list = createElement("ul", "task-member-list");
-      for (const member of members) list.append(makeEventMemberItem(member, removeEventMember));
+      for (const member of members) list.append(makeEventMemberItem(member, removeEventMember, canManage));
       membersList.replaceChildren(heading, list);
     } catch (error) {
       membersList.replaceChildren(createElement("p", "task-members-error", error.message));
