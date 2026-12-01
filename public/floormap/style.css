@@ -174,12 +174,6 @@
   color: #ef4444;
 }
 
-.budget-total-row {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--color-muted);
-}
-
 .save-status {
   font-size: 12px;
   color: var(--color-muted);
@@ -731,57 +725,6 @@
   color: var(--color-text);
   font-weight: 500;
   text-align: right;
-}
-
-.event-budget-section {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--color-border);
-}
-
-.event-budget-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--color-muted);
-}
-
-.event-budget-header strong {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-.budget-progress {
-  height: 6px;
-  margin-top: 8px;
-  background: #eeede7;
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.budget-progress-bar {
-  height: 100%;
-  width: 0%;
-  background: var(--color-accent);
-  border-radius: 999px;
-  transition: width 0.15s ease;
-}
-
-.budget-progress-bar.is-over {
-  background: #ef4444;
-}
-
-.event-budget-remaining {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--color-muted);
-}
-
-.event-budget-remaining.is-over {
-  color: #ef4444;
-  font-weight: 500;
 }
 
 @media (max-width: 1000px) {
