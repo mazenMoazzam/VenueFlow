@@ -46,7 +46,7 @@ window.addEventListener('resize', resizeCanvas);
 const undoStack = [];
 const redoStack = [];
 const MAX_HISTORY = 50;
-const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset'];
+const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset', 'cost'];
 let isHistoryProcessing = false;
 let isInitializing = true;
 
@@ -115,27 +115,26 @@ function resetCanvas() {
   });
 }
 
-const dragItems = document.querySelectorAll('.palette-card, .palette-item');
-dragItems.forEach((item) => {
+function bindPaletteDrag(item, getPayload) {
   item.addEventListener('dragstart', (e) => {
-    const type = item.dataset.type || item.getAttribute('data-type');
-    e.dataTransfer.setData('text/plain', type);
-  });
-  item.addEventListener('click', () => {
-    const type = item.dataset.type || item.getAttribute('data-type');
-    let shape;
-    if (type === 'polygon') {
-      shape = createPolygon(CANVAS_BASE_WIDTH / 2, CANVAS_BASE_HEIGHT / 2, 4);
-    } else if (type === 'circle') {
-      shape = createCircle(CANVAS_BASE_WIDTH / 2, CANVAS_BASE_HEIGHT / 2);
-    }
-    if (shape) {
-      canvas.add(shape);
-      clampToBounds(shape);
-      canvas.setActiveObject(shape);
-      saveState();
+    const payload = getPayload();
+    e.dataTransfer.effectAllowed = 'copy';
+    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+
+    const preview = item.querySelector('.card-preview svg, svg, .card-preview');
+    if (preview && e.dataTransfer.setDragImage) {
+      const rect = preview.getBoundingClientRect();
+      e.dataTransfer.setDragImage(preview, rect.width / 2, rect.height / 2);
     }
   });
+}
+
+document.querySelectorAll('.palette-card[data-type]').forEach((item) => {
+  const type = item.dataset.type || item.getAttribute('data-type');
+  bindPaletteDrag(item, () => ({
+    shapeType: type === 'circle' ? 'circle' : 'polygon',
+    sides: 4
+  }));
 });
 
 const dropTarget = document.querySelector('.canvas-wrapper') || canvas.wrapperEl;
@@ -145,32 +144,42 @@ dropTarget.addEventListener('dragover', (e) => {
   e.dataTransfer.dropEffect = 'copy';
 });
 
-dropTarget.addEventListener('drop', (e) => {
+dropTarget.addEventListener('drop', async (e) => {
   e.preventDefault();
 
-  const shapeType = e.dataTransfer.getData('text/plain');
-  const pointer = canvas.getPointer(e);
-  const x = pointer.x;
-  const y = pointer.y;
-
-  let shape;
-  switch (shapeType) {
-    case 'polygon':
-      shape = createPolygon(x, y, 4);
-      break;
-    case 'circle':
-      shape = createCircle(x, y);
-      break;
-    default:
-      console.warn(`Unknown shape type: ${shapeType}`);
-      return;
+  const raw = e.dataTransfer.getData('text/plain');
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    payload = { shapeType: raw === 'circle' ? 'circle' : 'polygon', sides: 4 };
   }
+
+  const pointer = canvas.getPointer(e);
+  const shape = createShape(pointer.x, pointer.y, payload);
 
   if (shape) {
     canvas.add(shape);
     clampToBounds(shape);
     canvas.setActiveObject(shape);
     saveState();
+
+    if (payload.fromPresetsTab && payload.presetId) {
+      if (currentFloormapId) {
+        try {
+          await fetch(`/api/objects/${encodeURIComponent(payload.presetId)}/import`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ floormap_id: currentFloormapId })
+          });
+        } catch (err) {
+          console.error('Failed to import preset into floorplan:', err);
+        }
+      } else {
+        pendingFloorplanObjectIds.add(Number(payload.presetId));
+      }
+      await refreshObjectLists();
+    }
   }
 });
 
@@ -503,11 +512,15 @@ if (ctxDelete) {
 const noSel = document.getElementById('no-selection');
 const selProp = document.getElementById('selection-properties');
 const propName = document.getElementById('prop-name');
+const propShapeType = document.getElementById('prop-shape-type');
 const propPreview = document.getElementById('prop-preview');
 const propWidth = document.getElementById('prop-width');
 const propLength = document.getElementById('prop-length');
 const propSides = document.getElementById('prop-sides');
 const sidesGroup = document.getElementById('prop-sides-group');
+const propRotation = document.getElementById('prop-rotation');
+const propCost = document.getElementById('prop-cost');
+const objectsTotalCostEl = document.getElementById('objects-total-cost');
 const propRatioLock = document.getElementById('prop-ratio-lock');
 const ratioGroup = document.getElementById('prop-ratio-group');
 
@@ -706,7 +719,95 @@ if (propRatioLock) {
   });
 }
 
+if (propShapeType) {
+  propShapeType.addEventListener('change', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.type === 'activeSelection') return;
+
+    const targetType = propShapeType.value;
+    const isCurrentlyPolygon = active.type === 'polygon';
+    if ((targetType === 'polygon' && isCurrentlyPolygon) || (targetType === 'circle' && !isCurrentlyPolygon)) {
+      return;
+    }
+
+    const w = Math.round((isCurrentlyPolygon ? active.width : active.rx * 2) * active.scaleX);
+    const h = Math.round((isCurrentlyPolygon ? active.height : active.ry * 2) * active.scaleY);
+    const currentName = active.name || '';
+    const isDefaultName = !currentName || currentName === 'Polygon' || currentName === 'Circle' || currentName === 'Shape';
+    const nextName = isDefaultName ? (targetType === 'polygon' ? 'Polygon' : 'Circle') : currentName;
+
+    const replacement = createShape(active.left, active.top, {
+      shapeType: targetType,
+      width: w,
+      height: h,
+      sides: active.sides || 4,
+      name: nextName,
+      ratioLocked: active.ratioLocked !== false,
+      angle: active.angle || 0,
+      cost: Number(active.cost) || 0
+    });
+
+    const idx = canvas.getObjects().indexOf(active);
+    canvas.remove(active);
+    canvas.insertAt(replacement, idx >= 0 ? idx : canvas.getObjects().length);
+    clampToBounds(replacement);
+    canvas.setActiveObject(replacement);
+    canvas.requestRenderAll();
+    updatePropertiesPanel();
+    saveState();
+  });
+}
+
+if (propRotation) {
+  const applyRotation = () => {
+    const active = canvas.getActiveObject();
+    if (!active) return;
+    const raw = parseFloat(propRotation.value);
+    if (isNaN(raw)) return;
+    const normalized = ((raw % 360) + 360) % 360;
+    active.set('angle', normalized);
+    active.setCoords();
+    clampToBounds(active);
+    canvas.requestRenderAll();
+  };
+  propRotation.addEventListener('input', applyRotation);
+  propRotation.addEventListener('change', () => {
+    applyRotation();
+    saveState();
+  });
+}
+
+function updateTotalObjectsCost() {
+  if (!objectsTotalCostEl) return;
+  const total = canvas.getObjects().reduce((sum, obj) => sum + (Number(obj.cost) || 0), 0);
+  objectsTotalCostEl.textContent = `$${total.toFixed(2)}`;
+}
+
+if (propCost) {
+  const applyCost = (finalize) => {
+    const active = canvas.getActiveObject();
+    if (!active) return;
+    let val = parseFloat(propCost.value);
+    if (isNaN(val) || val < 0) {
+      if (finalize) {
+        val = 0;
+        propCost.value = '0';
+      } else {
+        return;
+      }
+    }
+    active.cost = Math.round(val * 100) / 100;
+    updateTotalObjectsCost();
+  };
+  propCost.addEventListener('input', () => applyCost(false));
+  propCost.addEventListener('change', () => {
+    applyCost(true);
+    saveState();
+  });
+}
+
 function updatePropertiesPanel() {
+  updateTotalObjectsCost();
   const active = canvas.getActiveObject();
   if (!noSel || !selProp) return;
 
@@ -720,6 +821,9 @@ function updatePropertiesPanel() {
 
   if (document.activeElement !== propName) {
     propName.value = active.name || (isPolygon ? 'Polygon' : 'Circle');
+  }
+  if (propShapeType) {
+    propShapeType.value = isPolygon ? 'polygon' : 'circle';
   }
 
   const w = Math.round((isCircle ? active.rx * 2 : active.width) * active.scaleX);
@@ -743,6 +847,14 @@ function updatePropertiesPanel() {
       active.lockUniScaling = true;
     }
     propRatioLock.checked = active.ratioLocked !== false;
+  }
+
+  if (propRotation && document.activeElement !== propRotation) {
+    propRotation.value = Math.round((((active.angle || 0) % 360) + 360) % 360);
+  }
+
+  if (propCost && document.activeElement !== propCost) {
+    propCost.value = Number(active.cost || 0);
   }
 
   updatePreview(active);
@@ -777,44 +889,54 @@ function getRegularPolygonPoints(sides, width, height) {
   return points;
 }
 
-function createPolygon(x, y, sides = 4) {
-  const w = 70;
-  const h = 70;
-  const pts = getRegularPolygonPoints(sides, w, h);
+function createShape(x, y, config = {}) {
+  const shapeType = config.shapeType === 'circle' ? 'circle' : 'polygon';
+  const width = config.width || (shapeType === 'circle' ? 60 : 70);
+  const height = config.height || (shapeType === 'circle' ? 60 : 70);
+  const ratioLocked = config.ratioLocked !== false;
+  const angle = Number(config.rotation ?? config.angle ?? 0);
+  const cost = Number(config.cost) || 0;
+
+  if (shapeType === 'circle') {
+    return new fabric.Ellipse({
+      left: x,
+      top: y,
+      rx: width / 2,
+      ry: height / 2,
+      angle,
+      fill: '#ffffff',
+      stroke: '#24222d',
+      strokeWidth: 1.5,
+      originX: 'center',
+      originY: 'center',
+      objectCaching: false,
+      name: config.name || 'Circle',
+      ratioLocked,
+      lockUniScaling: ratioLocked,
+      cost
+    });
+  }
+
+  const sides = config.sides || 4;
+  const pts = getRegularPolygonPoints(sides, width, height);
   return new fabric.Polygon(pts, {
     left: x,
     top: y,
-    width: w,
-    height: h,
+    width,
+    height,
+    angle,
     fill: '#ffffff',
     stroke: '#24222d',
     strokeWidth: 1.5,
     originX: 'center',
     originY: 'center',
     objectCaching: false,
-    ratioLocked: true,
-    lockUniScaling: true,
-    name: 'Polygon',
-    sides: sides,
+    ratioLocked,
+    lockUniScaling: ratioLocked,
+    name: config.name || 'Polygon',
+    sides,
+    cost,
     pathOffset: { x: 0, y: 0 }
-  });
-}
-
-function createCircle(x, y) {
-  return new fabric.Ellipse({
-    left: x,
-    top: y,
-    rx: 30,
-    ry: 30,
-    fill: '#ffffff',
-    stroke: '#24222d',
-    strokeWidth: 1.5,
-    originX: 'center',
-    originY: 'center',
-    objectCaching: false,
-    name: 'Circle',
-    ratioLocked: true,
-    lockUniScaling: true
   });
 }
 
@@ -1067,6 +1189,7 @@ async function loadFloormap(id) {
       resizeCanvas();
       finishCanvasLoad();
       setSaveStatus(isTemplateIntoEvent ? 'Template loaded (unsaved)' : 'Saved', isTemplateIntoEvent ? '' : 'is-saved');
+      refreshObjectLists();
     });
   } catch (err) {
     console.error('Failed to load floormap:', err);
@@ -1109,10 +1232,24 @@ async function saveFloormap({ saveAsNewTemplate = false } = {}) {
         floormapNameInput.value = saved.name;
       }
       syncUrlId(saved.id);
+
+      if (pendingFloorplanObjectIds.size > 0) {
+        await Promise.all(
+          Array.from(pendingFloorplanObjectIds).map((objId) =>
+            fetch(`/api/objects/${encodeURIComponent(objId)}/import`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ floormap_id: currentFloormapId })
+            })
+          )
+        );
+        pendingFloorplanObjectIds.clear();
+      }
     }
 
     setSaveStatus(saveAsNewTemplate ? 'Template saved' : 'Saved', 'is-saved');
     await refreshFloormapList();
+    await refreshObjectLists();
   } catch (err) {
     console.error('Failed to save floormap:', err);
     setSaveStatus('Save failed', 'is-error');
@@ -1122,6 +1259,7 @@ async function saveFloormap({ saveAsNewTemplate = false } = {}) {
 function startNewFloormap() {
   currentFloormapId = null;
   currentIsTemplate = !initialEventId;
+  pendingFloorplanObjectIds.clear();
   if (floormapNameInput) floormapNameInput.value = 'Untitled Floor Plan';
   if (floormapSelect) floormapSelect.value = '';
   syncUrlId(null);
@@ -1132,6 +1270,7 @@ function startNewFloormap() {
   canvas.setBackgroundColor('#ffffff', () => {
     finishCanvasLoad();
     markUnsaved();
+    refreshObjectLists();
   });
 }
 
@@ -1160,5 +1299,215 @@ isInitializing = false;
 refreshFloormapList().then(() => {
   if (currentFloormapId) {
     loadFloormap(currentFloormapId);
+  } else {
+    refreshObjectLists();
   }
 });
+
+const sidebarTabs = document.querySelectorAll('.sidebar-tab');
+const tabObjectsPanel = document.getElementById('tab-objects');
+const tabPresetsPanel = document.getElementById('tab-presets');
+const floormapObjectsGrid = document.getElementById('floormap-objects-grid');
+const floormapObjectsEmpty = document.getElementById('floormap-objects-empty');
+const presetsGrid = document.getElementById('presets-grid');
+const presetsEmpty = document.getElementById('presets-empty');
+const btnSavePreset = document.getElementById('btn-save-preset');
+const presetStatusEl = document.getElementById('preset-status');
+
+const pendingFloorplanObjectIds = new Set();
+let allPresets = [];
+let floormapObjects = [];
+
+sidebarTabs.forEach((tab) => {
+  tab.addEventListener('click', () => {
+    const target = tab.dataset.tab;
+    sidebarTabs.forEach((t) => {
+      const active = t === tab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    if (tabObjectsPanel) tabObjectsPanel.style.display = target === 'objects' ? 'block' : 'none';
+    if (tabPresetsPanel) tabPresetsPanel.style.display = target === 'presets' ? 'block' : 'none';
+  });
+});
+
+function buildObjectSvg(item) {
+  const size = 28;
+  const pad = 3;
+  const w = Number(item.width) || 70;
+  const h = Number(item.height) || 70;
+  const scale = Math.min((size - pad * 2) / w, (size - pad * 2) / h);
+  const pw = Math.max(6, w * scale);
+  const ph = Math.max(6, h * scale);
+  const cx = size / 2;
+  const cy = size / 2;
+
+  if (item.shape_type === 'circle') {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" xmlns="http://www.w3.org/2000/svg"><ellipse cx="${cx}" cy="${cy}" rx="${(pw / 2).toFixed(1)}" ry="${(ph / 2).toFixed(1)}" fill="#ffffff" stroke="#24222d" stroke-width="1.5"/></svg>`;
+  }
+
+  const pts = getRegularPolygonPoints(Number(item.sides) || 4, pw, ph);
+  const svgPts = pts.map((p) => `${(cx + p.x).toFixed(1)},${(cy + p.y).toFixed(1)}`).join(' ');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" xmlns="http://www.w3.org/2000/svg"><polygon points="${svgPts}" fill="#ffffff" stroke="#24222d" stroke-width="1.5"/></svg>`;
+}
+
+function isObjectInFloorplan(id) {
+  return floormapObjects.some((obj) => Number(obj.id) === Number(id));
+}
+
+function buildObjectCard(item, { fromPresetsTab }) {
+  const alreadyImported = fromPresetsTab && isObjectInFloorplan(item.id);
+  const card = document.createElement('div');
+  card.className = `palette-card${alreadyImported ? ' is-imported' : ''}`;
+  card.draggable = !alreadyImported;
+  if (alreadyImported) {
+    card.title = 'Already in this floor plan';
+  }
+
+  const preview = document.createElement('div');
+  preview.className = 'card-preview';
+  preview.innerHTML = buildObjectSvg(item);
+
+  const label = document.createElement('span');
+  label.className = 'card-name';
+  label.textContent = item.name;
+
+  const removeBtn = document.createElement('button');
+  removeBtn.type = 'button';
+  removeBtn.className = 'card-action-btn';
+  removeBtn.textContent = '×';
+  removeBtn.title = fromPresetsTab ? 'Delete preset' : 'Remove from this floor plan';
+  removeBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!fromPresetsTab && !currentFloormapId) {
+      pendingFloorplanObjectIds.delete(Number(item.id));
+      await refreshObjectLists();
+      return;
+    }
+
+    const url = fromPresetsTab
+      ? `/api/objects/${encodeURIComponent(item.id)}`
+      : `/api/objects/${encodeURIComponent(item.id)}?floormapId=${encodeURIComponent(currentFloormapId)}`;
+    const res = await fetch(url, { method: 'DELETE' });
+    if (res.ok) {
+      pendingFloorplanObjectIds.delete(Number(item.id));
+      await refreshObjectLists();
+    }
+  });
+
+  card.appendChild(preview);
+  card.appendChild(label);
+  card.appendChild(removeBtn);
+
+  if (!alreadyImported) {
+    bindPaletteDrag(card, () => ({
+      presetId: item.id,
+      name: item.name,
+      shapeType: item.shape_type,
+      width: Number(item.width),
+      height: Number(item.height),
+      sides: item.sides ? Number(item.sides) : 4,
+      ratioLocked: item.ratio_locked !== false,
+      cost: Number(item.cost) || 0,
+      rotation: Number(item.rotation) || 0,
+      fromPresetsTab
+    }));
+  }
+
+  return card;
+}
+
+function renderObjectGrid(gridEl, emptyEl, items, opts) {
+  if (!gridEl) return;
+  gridEl.innerHTML = '';
+  items.forEach((item) => gridEl.appendChild(buildObjectCard(item, opts)));
+  if (emptyEl) emptyEl.style.display = items.length === 0 ? 'block' : 'none';
+}
+
+async function refreshObjectLists() {
+  try {
+    const presetsRes = await fetch('/api/objects');
+    if (presetsRes.ok) {
+      allPresets = await presetsRes.json();
+    }
+
+    if (currentFloormapId) {
+      const fmRes = await fetch(`/api/objects?floormapId=${encodeURIComponent(currentFloormapId)}`);
+      if (fmRes.ok) {
+        floormapObjects = await fmRes.json();
+      }
+    } else {
+      floormapObjects = allPresets.filter((item) => pendingFloorplanObjectIds.has(Number(item.id)));
+    }
+
+    renderObjectGrid(floormapObjectsGrid, floormapObjectsEmpty, floormapObjects, { fromPresetsTab: false });
+
+    const sortedPresets = [...allPresets].sort((a, b) => {
+      const aIn = isObjectInFloorplan(a.id) ? 1 : 0;
+      const bIn = isObjectInFloorplan(b.id) ? 1 : 0;
+      return aIn - bIn;
+    });
+    renderObjectGrid(presetsGrid, presetsEmpty, sortedPresets, { fromPresetsTab: true });
+  } catch (err) {
+    console.error('Failed to load objects/presets:', err);
+  }
+}
+
+function setPresetStatus(text, stateClass = '') {
+  if (!presetStatusEl) return;
+  presetStatusEl.textContent = text;
+  presetStatusEl.className = `preset-status${stateClass ? ` ${stateClass}` : ''}`;
+}
+
+async function saveSelectedAsPreset() {
+  const active = canvas.getActiveObject();
+  if (!active || active.type === 'activeSelection') return;
+
+  const isPolygon = active.type === 'polygon';
+  const payload = {
+    name: (propName?.value || active.name || (isPolygon ? 'Polygon' : 'Circle')).trim(),
+    shape_type: isPolygon ? 'polygon' : 'circle',
+    width: Math.round((isPolygon ? active.width : active.rx * 2) * active.scaleX),
+    height: Math.round((isPolygon ? active.height : active.ry * 2) * active.scaleY),
+    sides: isPolygon ? (active.sides || 4) : null,
+    ratio_locked: active.ratioLocked !== false,
+    cost: Number(active.cost) || 0,
+    rotation: Math.round((((active.angle || 0) % 360) + 360) % 360)
+  };
+
+  if (currentFloormapId) {
+    payload.floormap_id = currentFloormapId;
+  }
+
+  if (btnSavePreset) btnSavePreset.disabled = true;
+  try {
+    setPresetStatus('Saving preset...');
+    const res = await fetch('/api/objects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      setPresetStatus('Failed to save preset', 'is-error');
+      return;
+    }
+
+    const created = await res.json();
+    if (!currentFloormapId && created?.id) {
+      pendingFloorplanObjectIds.add(Number(created.id));
+    }
+
+    setPresetStatus('Saved to Presets', 'is-saved');
+    await refreshObjectLists();
+  } catch (err) {
+    console.error('Failed to save preset:', err);
+    setPresetStatus('Failed to save preset', 'is-error');
+  } finally {
+    if (btnSavePreset) btnSavePreset.disabled = false;
+  }
+}
+
+if (btnSavePreset) {
+  btnSavePreset.addEventListener('click', saveSelectedAsPreset);
+}

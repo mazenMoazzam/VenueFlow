@@ -398,12 +398,12 @@ async function deleteTaskForUser(taskId, userId) {
   return result.rowCount > 0;
 }
 
-async function resolveUniqueFloormapName(ownerUserId, desiredName, excludeId = null) {
-  const baseName = trimOrNull(desiredName) || "Untitled Floor Plan";
+async function resolveUniqueName(tableName, ownerUserId, desiredName, fallbackName, excludeId = null) {
+  const baseName = trimOrNull(desiredName) || fallbackName;
   const result = await pool.query(
     `
       SELECT name
-      FROM floormaps
+      FROM ${tableName}
       WHERE owner_user_id = $1
         AND ($2::bigint IS NULL OR id <> $2)
     `,
@@ -424,7 +424,7 @@ async function resolveUniqueFloormapName(ownerUserId, desiredName, excludeId = n
 }
 
 async function createFloormap({ ownerUserId, name, isTemplate = false, canvasData }) {
-  const uniqueName = await resolveUniqueFloormapName(ownerUserId, name);
+  const uniqueName = await resolveUniqueName("floormaps", ownerUserId, name, "Untitled Floor Plan");
   const result = await pool.query(
     `
       INSERT INTO floormaps (owner_user_id, name, is_template, canvas_data)
@@ -478,7 +478,7 @@ async function updateFloormapForUser(floormapId, userId, { name, isTemplate, can
   const params = [floormapId, userId];
 
   if (name !== undefined) {
-    const uniqueName = await resolveUniqueFloormapName(userId, name, floormapId);
+    const uniqueName = await resolveUniqueName("floormaps", userId, name, "Untitled Floor Plan", floormapId);
     params.push(uniqueName);
     updates.push(`name = $${params.length}`);
   }
@@ -553,6 +553,172 @@ async function linkFloormapToEvent(eventId, floormapId, userId) {
   return result.rows[0] || null;
 }
 
+async function createCustomObject({
+  ownerUserId,
+  name,
+  shapeType,
+  width,
+  height,
+  sides = null,
+  ratioLocked = true,
+  cost = 0,
+  rotation = 0
+}) {
+  const normalizedName = trimOrNull(name) || "Object";
+  const normalizedSides = shapeType === "polygon" ? Number(sides || 4) : null;
+  const normalizedCost = Number(cost) || 0;
+  const normalizedRotation = Number(rotation) || 0;
+
+  const existing = await pool.query(
+    `
+      SELECT *
+      FROM custom_objects
+      WHERE owner_user_id = $1
+        AND LOWER(name) = LOWER($2)
+        AND shape_type = $3
+        AND width = $4
+        AND height = $5
+        AND sides IS NOT DISTINCT FROM $6
+        AND ratio_locked = $7
+        AND cost = $8
+        AND rotation = $9
+      LIMIT 1
+    `,
+    [
+      ownerUserId,
+      normalizedName,
+      shapeType,
+      Number(width),
+      Number(height),
+      normalizedSides,
+      Boolean(ratioLocked),
+      normalizedCost,
+      normalizedRotation
+    ]
+  );
+
+  if (existing.rows[0]) {
+    return existing.rows[0];
+  }
+
+  const uniqueName = await resolveUniqueName("custom_objects", ownerUserId, normalizedName, "Object");
+  const result = await pool.query(
+    `
+      INSERT INTO custom_objects
+        (owner_user_id, name, shape_type, width, height, sides, ratio_locked, cost, rotation)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *
+    `,
+    [
+      ownerUserId,
+      uniqueName,
+      shapeType,
+      Number(width),
+      Number(height),
+      normalizedSides,
+      Boolean(ratioLocked),
+      normalizedCost,
+      normalizedRotation
+    ]
+  );
+
+  return result.rows[0];
+}
+
+async function listCustomObjectsForUser(userId) {
+  const result = await pool.query(
+    `
+      SELECT *
+      FROM custom_objects
+      WHERE owner_user_id = $1
+      ORDER BY updated_at DESC, id DESC
+    `,
+    [userId]
+  );
+
+  return result.rows;
+}
+
+async function listFloormapObjects(floormapId, userId) {
+  const result = await pool.query(
+    `
+      SELECT co.*
+      FROM custom_objects co
+      JOIN floormap_objects fo ON fo.object_id = co.id
+      JOIN floormaps fm ON fm.id = fo.floormap_id
+      WHERE fo.floormap_id = $1
+        AND fm.owner_user_id = $2
+      ORDER BY fo.created_at ASC, co.id ASC
+    `,
+    [floormapId, userId]
+  );
+
+  return result.rows;
+}
+
+async function linkObjectToFloormap(floormapId, objectId, userId) {
+  const result = await pool.query(
+    `
+      INSERT INTO floormap_objects (floormap_id, object_id)
+      SELECT fm.id, co.id
+      FROM floormaps fm, custom_objects co
+      WHERE fm.id = $1
+        AND fm.owner_user_id = $3
+        AND co.id = $2
+        AND co.owner_user_id = $3
+      ON CONFLICT (floormap_id, object_id) DO NOTHING
+      RETURNING *
+    `,
+    [floormapId, objectId, userId]
+  );
+
+  if (result.rowCount > 0) {
+    return true;
+  }
+
+  const check = await pool.query(
+    `
+      SELECT 1
+      FROM floormap_objects fo
+      JOIN floormaps fm ON fm.id = fo.floormap_id
+      WHERE fo.floormap_id = $1 AND fo.object_id = $2 AND fm.owner_user_id = $3
+    `,
+    [floormapId, objectId, userId]
+  );
+
+  return check.rowCount > 0;
+}
+
+async function unlinkObjectFromFloormap(floormapId, objectId, userId) {
+  const result = await pool.query(
+    `
+      DELETE FROM floormap_objects fo
+      USING floormaps fm
+      WHERE fo.floormap_id = fm.id
+        AND fo.floormap_id = $1
+        AND fo.object_id = $2
+        AND fm.owner_user_id = $3
+      RETURNING fo.object_id
+    `,
+    [floormapId, objectId, userId]
+  );
+
+  return result.rowCount > 0;
+}
+
+async function deleteCustomObjectForUser(objectId, userId) {
+  const result = await pool.query(
+    `
+      DELETE FROM custom_objects
+      WHERE id = $1 AND owner_user_id = $2
+      RETURNING id
+    `,
+    [objectId, userId]
+  );
+
+  return result.rowCount > 0;
+}
+
 module.exports = {
   pool,
   initializeDatabase,
@@ -580,5 +746,11 @@ module.exports = {
   findFloormapForUser,
   updateFloormapForUser,
   deleteFloormapForUser,
-  linkFloormapToEvent
+  linkFloormapToEvent,
+  createCustomObject,
+  listCustomObjectsForUser,
+  listFloormapObjects,
+  linkObjectToFloormap,
+  unlinkObjectFromFloormap,
+  deleteCustomObjectForUser
 };
