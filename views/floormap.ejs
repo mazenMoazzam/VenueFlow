@@ -38,23 +38,15 @@
 
     <div class="floormap-layout">
       <aside class="panel sidebar">
-        <h2 class="panel-title">Shapes</h2>
+        <h2 class="panel-title">Objects</h2>
         <div class="palette-grid">
-          <div class="palette-card" draggable="true" data-type="polygon">
+          <div class="palette-card" draggable="true" data-type="shape">
             <div class="card-preview">
               <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="4" y="4" width="20" height="20" rx="2" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
               </svg>
             </div>
-            <span class="card-name">Polygon</span>
-          </div>
-          <div class="palette-card" draggable="true" data-type="circle">
-            <div class="card-preview">
-              <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <circle cx="14" cy="14" r="11" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
-              </svg>
-            </div>
-            <span class="card-name">Circle</span>
+            <span class="card-name">Object</span>
           </div>
         </div>
       </aside>
@@ -105,6 +97,14 @@
               <span id="prop-preview" class="name-preview"></span>
               <input id="prop-name" type="text" class="name-input" placeholder="Object name" autocomplete="off">
             </div>
+          </div>
+
+          <div class="property-group">
+            <label class="property-label" for="prop-shape-type">Shape type</label>
+            <select id="prop-shape-type" class="property-select">
+              <option value="polygon">Polygon</option>
+              <option value="circle">Circle</option>
+            </select>
           </div>
 
           <div class="property-group">

@@ -38,6 +38,22 @@
   border-color: #22c55e;
 }
 
+.property-select {
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.property-select:focus {
+  outline: none;
+  border-color: #22c55e;
+}
+
 .save-status {
   font-size: 12px;
   color: var(--color-muted);

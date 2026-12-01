@@ -123,12 +123,7 @@ dragItems.forEach((item) => {
   });
   item.addEventListener('click', () => {
     const type = item.dataset.type || item.getAttribute('data-type');
-    let shape;
-    if (type === 'polygon') {
-      shape = createPolygon(CANVAS_BASE_WIDTH / 2, CANVAS_BASE_HEIGHT / 2, 4);
-    } else if (type === 'circle') {
-      shape = createCircle(CANVAS_BASE_WIDTH / 2, CANVAS_BASE_HEIGHT / 2);
-    }
+    const shape = createShapeFromDrop(type, CANVAS_BASE_WIDTH / 2, CANVAS_BASE_HEIGHT / 2);
     if (shape) {
       canvas.add(shape);
       clampToBounds(shape);
@@ -150,21 +145,7 @@ dropTarget.addEventListener('drop', (e) => {
 
   const shapeType = e.dataTransfer.getData('text/plain');
   const pointer = canvas.getPointer(e);
-  const x = pointer.x;
-  const y = pointer.y;
-
-  let shape;
-  switch (shapeType) {
-    case 'polygon':
-      shape = createPolygon(x, y, 4);
-      break;
-    case 'circle':
-      shape = createCircle(x, y);
-      break;
-    default:
-      console.warn(`Unknown shape type: ${shapeType}`);
-      return;
-  }
+  const shape = createShapeFromDrop(shapeType, pointer.x, pointer.y);
 
   if (shape) {
     canvas.add(shape);
@@ -173,6 +154,17 @@ dropTarget.addEventListener('drop', (e) => {
     saveState();
   }
 });
+
+function createShapeFromDrop(dropType, x, y) {
+  if (dropType === 'shape' || dropType === 'polygon') {
+    return createShape(x, y, { shapeType: 'polygon', sides: 4 });
+  }
+  if (dropType === 'circle') {
+    return createShape(x, y, { shapeType: 'circle' });
+  }
+  console.warn(`Unknown shape type: ${dropType}`);
+  return null;
+}
 
 let clipboard = null;
 let pasteOffset = 20;
@@ -503,6 +495,7 @@ if (ctxDelete) {
 const noSel = document.getElementById('no-selection');
 const selProp = document.getElementById('selection-properties');
 const propName = document.getElementById('prop-name');
+const propShapeType = document.getElementById('prop-shape-type');
 const propPreview = document.getElementById('prop-preview');
 const propWidth = document.getElementById('prop-width');
 const propLength = document.getElementById('prop-length');
@@ -706,6 +699,44 @@ if (propRatioLock) {
   });
 }
 
+if (propShapeType) {
+  propShapeType.addEventListener('change', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.type === 'activeSelection') return;
+
+    const targetType = propShapeType.value;
+    const isCurrentlyPolygon = active.type === 'polygon';
+    if ((targetType === 'polygon' && isCurrentlyPolygon) || (targetType === 'circle' && !isCurrentlyPolygon)) {
+      return;
+    }
+
+    const w = Math.round((isCurrentlyPolygon ? active.width : active.rx * 2) * active.scaleX);
+    const h = Math.round((isCurrentlyPolygon ? active.height : active.ry * 2) * active.scaleY);
+    const currentName = active.name || '';
+    const isDefaultName = !currentName || currentName === 'Polygon' || currentName === 'Circle' || currentName === 'Shape';
+    const nextName = isDefaultName ? (targetType === 'polygon' ? 'Polygon' : 'Circle') : currentName;
+
+    const replacement = createShape(active.left, active.top, {
+      shapeType: targetType,
+      width: w,
+      height: h,
+      sides: active.sides || 4,
+      name: nextName,
+      ratioLocked: active.ratioLocked !== false,
+      angle: active.angle || 0
+    });
+
+    const idx = canvas.getObjects().indexOf(active);
+    canvas.remove(active);
+    canvas.insertAt(replacement, idx >= 0 ? idx : canvas.getObjects().length);
+    clampToBounds(replacement);
+    canvas.setActiveObject(replacement);
+    canvas.requestRenderAll();
+    updatePropertiesPanel();
+    saveState();
+  });
+}
+
 function updatePropertiesPanel() {
   const active = canvas.getActiveObject();
   if (!noSel || !selProp) return;
@@ -720,6 +751,9 @@ function updatePropertiesPanel() {
 
   if (document.activeElement !== propName) {
     propName.value = active.name || (isPolygon ? 'Polygon' : 'Circle');
+  }
+  if (propShapeType) {
+    propShapeType.value = isPolygon ? 'polygon' : 'circle';
   }
 
   const w = Math.round((isCircle ? active.rx * 2 : active.width) * active.scaleX);
@@ -777,44 +811,51 @@ function getRegularPolygonPoints(sides, width, height) {
   return points;
 }
 
-function createPolygon(x, y, sides = 4) {
-  const w = 70;
-  const h = 70;
-  const pts = getRegularPolygonPoints(sides, w, h);
+function createShape(x, y, config = {}) {
+  const shapeType = config.shapeType === 'circle' ? 'circle' : 'polygon';
+  const width = config.width || (shapeType === 'circle' ? 60 : 70);
+  const height = config.height || (shapeType === 'circle' ? 60 : 70);
+  const ratioLocked = config.ratioLocked !== false;
+  const angle = config.angle || 0;
+
+  if (shapeType === 'circle') {
+    return new fabric.Ellipse({
+      left: x,
+      top: y,
+      rx: width / 2,
+      ry: height / 2,
+      angle,
+      fill: '#ffffff',
+      stroke: '#24222d',
+      strokeWidth: 1.5,
+      originX: 'center',
+      originY: 'center',
+      objectCaching: false,
+      name: config.name || 'Circle',
+      ratioLocked,
+      lockUniScaling: ratioLocked
+    });
+  }
+
+  const sides = config.sides || 4;
+  const pts = getRegularPolygonPoints(sides, width, height);
   return new fabric.Polygon(pts, {
     left: x,
     top: y,
-    width: w,
-    height: h,
+    width,
+    height,
+    angle,
     fill: '#ffffff',
     stroke: '#24222d',
     strokeWidth: 1.5,
     originX: 'center',
     originY: 'center',
     objectCaching: false,
-    ratioLocked: true,
-    lockUniScaling: true,
-    name: 'Polygon',
-    sides: sides,
+    ratioLocked,
+    lockUniScaling: ratioLocked,
+    name: config.name || 'Polygon',
+    sides,
     pathOffset: { x: 0, y: 0 }
-  });
-}
-
-function createCircle(x, y) {
-  return new fabric.Ellipse({
-    left: x,
-    top: y,
-    rx: 30,
-    ry: 30,
-    fill: '#ffffff',
-    stroke: '#24222d',
-    strokeWidth: 1.5,
-    originX: 'center',
-    originY: 'center',
-    objectCaching: false,
-    name: 'Circle',
-    ratioLocked: true,
-    lockUniScaling: true
   });
 }
 
