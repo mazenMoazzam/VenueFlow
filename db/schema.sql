@@ -130,3 +130,30 @@ CREATE TABLE IF NOT EXISTS floormap_objects (
 );
 
 CREATE INDEX IF NOT EXISTS floormap_objects_object_id_idx ON floormap_objects(object_id);
+
+CREATE TABLE IF NOT EXISTS budget_scenarios (
+  id BIGSERIAL PRIMARY KEY,
+  event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_by_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS budget_scenarios_event_id_idx ON budget_scenarios(event_id);
+
+CREATE TABLE IF NOT EXISTS budget_items (
+  id BIGSERIAL PRIMARY KEY,
+  scenario_id BIGINT NOT NULL REFERENCES budget_scenarios(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('expense', 'revenue')),
+  category TEXT NOT NULL,
+  description TEXT,
+  projected_amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (projected_amount >= 0),
+  actual_amount NUMERIC(12, 2) CHECK (actual_amount IS NULL OR actual_amount >= 0),
+  item_date DATE,
+  created_by_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS budget_items_scenario_id_idx ON budget_items(scenario_id);
