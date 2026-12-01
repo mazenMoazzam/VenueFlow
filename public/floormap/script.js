@@ -119,16 +119,13 @@ const dragItems = document.querySelectorAll('.palette-card, .palette-item');
 dragItems.forEach((item) => {
   item.addEventListener('dragstart', (e) => {
     const type = item.dataset.type || item.getAttribute('data-type');
+    e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData('text/plain', type);
-  });
-  item.addEventListener('click', () => {
-    const type = item.dataset.type || item.getAttribute('data-type');
-    const shape = createShapeFromDrop(type, CANVAS_BASE_WIDTH / 2, CANVAS_BASE_HEIGHT / 2);
-    if (shape) {
-      canvas.add(shape);
-      clampToBounds(shape);
-      canvas.setActiveObject(shape);
-      saveState();
+
+    const preview = item.querySelector('.card-preview svg, svg, .card-preview');
+    if (preview && e.dataTransfer.setDragImage) {
+      const rect = preview.getBoundingClientRect();
+      e.dataTransfer.setDragImage(preview, rect.width / 2, rect.height / 2);
     }
   });
 });
