@@ -22,13 +22,14 @@ function localDateTimeValue(value) {
   return date.toISOString().slice(0, 16);
 }
 
-function openEditForm(event) {
+export function openEditEvent(event) {
   editingEventId = event.id;
   form.elements.namedItem("name").value = event.name || "";
   form.elements.namedItem("description").value = event.description || "";
   form.elements.namedItem("starts_at").value = localDateTimeValue(event.starts_at);
   form.elements.namedItem("ends_at").value = localDateTimeValue(event.ends_at);
   form.elements.namedItem("location").value = event.location || "";
+  form.elements.namedItem("status").value = event.status || "planning";
   form.elements.namedItem("expected_attendees").value = event.expected_attendees ?? "";
   form.elements.namedItem("budget").value = event.budget ?? "";
   clearErrors(errorList);
@@ -62,12 +63,19 @@ if (dialog) {
     try {
       const result = JSON.parse(pendingResult);
       editingEventId = result.id;
-      resultMessage.textContent = result.action === "updated"
-        ? `${result.name} was updated successfully.`
-        : `${result.name} was created successfully.`;
-      document.getElementById("event-result-title").textContent = result.action === "updated"
-        ? "Changes saved"
-        : "Event created";
+      const editButton = document.getElementById("edit-created-event");
+      const resultTitle = document.getElementById("event-result-title");
+      if (result.action === "deleted") {
+        resultMessage.textContent = `${result.name} was deleted.`;
+        resultTitle.textContent = "Event deleted";
+        editButton.hidden = true;
+      } else {
+        resultMessage.textContent = result.action === "updated"
+          ? `${result.name} was updated successfully.`
+          : `${result.name} was created successfully.`;
+        resultTitle.textContent = result.action === "updated" ? "Changes saved" : "Event created";
+        editButton.hidden = false;
+      }
       resultDialog.showModal();
     } catch {
       // Ignore invalid or stale confirmation data.
@@ -84,7 +92,7 @@ if (dialog) {
       const event = await response.json();
       if (!response.ok) throw new Error("Unable to load event");
       resultDialog.close();
-      openEditForm(event);
+      openEditEvent(event);
     } catch {
       resultMessage.textContent = "Could not open this event for editing. Please refresh and try again.";
     }

@@ -19,11 +19,28 @@ CREATE TABLE IF NOT EXISTS events (
   currency CHAR(3) NOT NULL DEFAULT 'USD',
   expected_attendees INTEGER CHECK (expected_attendees IS NULL OR expected_attendees >= 0),
   status TEXT NOT NULL DEFAULT 'planning'
-    CHECK (status IN ('planning', 'confirmed', 'completed', 'cancelled')),
+    CONSTRAINT events_status_check CHECK (status IN ('planning', 'completed', 'cancelled')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (ends_at IS NULL OR ends_at >= starts_at)
 );
+
+-- Keep existing databases aligned with the current set of event statuses.
+UPDATE events SET status = 'planning' WHERE status = 'confirmed';
+ALTER TABLE events ALTER COLUMN status SET DEFAULT 'planning';
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'events'::regclass AND conname = 'events_status_check'
+      AND pg_get_constraintdef(oid) ILIKE '%confirmed%'
+  ) THEN
+    ALTER TABLE events DROP CONSTRAINT events_status_check;
+    ALTER TABLE events
+      ADD CONSTRAINT events_status_check CHECK (status IN ('planning', 'completed', 'cancelled'));
+  END IF;
+END
+$$;
 
 CREATE INDEX IF NOT EXISTS events_owner_user_id_idx ON events(owner_user_id);
 CREATE INDEX IF NOT EXISTS events_starts_at_idx ON events(starts_at);

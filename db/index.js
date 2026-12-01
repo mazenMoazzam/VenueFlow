@@ -88,13 +88,14 @@ async function createEvent({
   ends_at,
   location,
   budget,
-  expected_attendees
+  expected_attendees,
+  status = "planning"
 }) {
   const result = await pool.query(
     `
       INSERT INTO events
-        (owner_user_id, name, description, starts_at, ends_at, location, budget, expected_attendees)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        (owner_user_id, name, description, starts_at, ends_at, location, budget, expected_attendees, status)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING *
     `,
     [
@@ -105,7 +106,8 @@ async function createEvent({
       ends_at || null,
       trimOrNull(location),
       numberOrNull(budget),
-      numberOrNull(expected_attendees)
+      numberOrNull(expected_attendees),
+      status
     ]
   );
 
@@ -163,6 +165,7 @@ async function updateEventForUser(eventId, userId, input) {
           location = $7,
           budget = $8,
           expected_attendees = $9,
+          status = COALESCE($10, status),
           updated_at = NOW()
       WHERE id = $1 AND owner_user_id = $2
       RETURNING *
@@ -176,7 +179,8 @@ async function updateEventForUser(eventId, userId, input) {
       input.ends_at || null,
       trimOrNull(input.location),
       numberOrNull(input.budget),
-      numberOrNull(input.expected_attendees)
+      numberOrNull(input.expected_attendees),
+      input.status || null
     ]
   );
 
