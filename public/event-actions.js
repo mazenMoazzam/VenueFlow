@@ -9,6 +9,9 @@ if (detailsDialog) {
   const sharedNote = document.getElementById("event-details-shared");
   const editButton = document.getElementById("edit-event-from-details");
   const deleteButton = document.getElementById("delete-event");
+  const mapButton = document.getElementById("event-location-map");
+  const mapPreview = document.getElementById("event-location-map-image");
+  const mapDialog = document.getElementById("event-map-dialog");
   let selectedEvent = null;
 
   function setText(id, value) {
@@ -19,6 +22,30 @@ if (detailsDialog) {
 
   function formatDateTime(value) {
     return value ? new Date(value).toLocaleString() : "—";
+  }
+
+  function mapImageUrl(location, size) {
+    return `/api/places/map?size=${size}&location=${encodeURIComponent(location)}`;
+  }
+
+  function showLocationMap(location) {
+    mapButton.hidden = true;
+    mapPreview.removeAttribute("src");
+    if (!location) return;
+    mapPreview.alt = `Map of ${location}`;
+    mapPreview.src = mapImageUrl(location, "small");
+  }
+
+  function openLocationMap() {
+    const location = selectedEvent?.location;
+    if (!location) return;
+    document.getElementById("event-map-title").textContent = location;
+    const mapImage = document.getElementById("event-map-image");
+    mapImage.alt = `Map of ${location}`;
+    mapImage.src = mapImageUrl(location, "large");
+    document.getElementById("event-map-directions").href =
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
+    mapDialog.showModal();
   }
 
   function formatStatus(value) {
@@ -44,6 +71,7 @@ if (detailsDialog) {
       setText("event-details-start", formatDateTime(event.starts_at));
       setText("event-details-end", formatDateTime(event.ends_at));
       setText("event-details-location", event.location);
+      showLocationMap(event.location);
       setText("event-details-attendees", event.expected_attendees === null ? null : Number(event.expected_attendees).toLocaleString());
       setText("event-details-budget", event.budget === null ? null : new Intl.NumberFormat(undefined, { style: "currency", currency: event.currency || "USD" }).format(Number(event.budget)));
       setText("event-details-status", formatStatus(event.status));
@@ -75,6 +103,14 @@ if (detailsDialog) {
   document.getElementById("close-event-details-footer").addEventListener("click", closeDetails);
   detailsDialog.addEventListener("click", (event) => {
     if (event.target === detailsDialog) closeDetails();
+  });
+
+  mapPreview.addEventListener("load", () => { mapButton.hidden = false; });
+  mapPreview.addEventListener("error", () => { mapButton.hidden = true; });
+  mapButton.addEventListener("click", openLocationMap);
+  document.getElementById("close-event-map").addEventListener("click", () => mapDialog.close());
+  mapDialog.addEventListener("click", (event) => {
+    if (event.target === mapDialog) mapDialog.close();
   });
 
   editButton.addEventListener("click", () => {

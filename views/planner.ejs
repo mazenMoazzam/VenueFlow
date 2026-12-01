@@ -175,6 +175,9 @@
           <div><dt>Budget</dt><dd id="event-details-budget">—</dd></div>
           <div><dt>Status</dt><dd id="event-details-status">—</dd></div>
         </dl>
+        <button class="event-location-map" id="event-location-map" type="button" aria-label="Show larger map" hidden>
+          <img id="event-location-map-image" alt="" />
+        </button>
         <p class="event-details-shared" id="event-details-shared" hidden></p>
         <div class="event-details-actions">
           <button class="button button-danger" id="delete-event" type="button">Delete event</button>
@@ -192,6 +195,17 @@
           <button class="button button-danger" id="confirm-delete-event" type="button">Delete event</button>
         </div>
       </section>
+    </dialog>
+
+    <dialog class="event-details-dialog event-map-dialog" id="event-map-dialog" aria-labelledby="event-map-title">
+      <div class="event-dialog-header">
+        <h2 id="event-map-title">Location</h2>
+        <button class="dialog-close" id="close-event-map" type="button" aria-label="Close map">×</button>
+      </div>
+      <div class="event-map-content">
+        <img id="event-map-image" alt="" />
+        <a class="button button-secondary" id="event-map-directions" target="_blank" rel="noopener">Open in Google Maps</a>
+      </div>
     </dialog>
 
     <dialog class="event-result-dialog" id="event-result-dialog" aria-labelledby="event-result-title">
