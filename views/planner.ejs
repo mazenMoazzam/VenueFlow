@@ -89,14 +89,14 @@
             </div>
             <button class="task-add-toggle" id="toggle-task-form" type="button" aria-label="Add task" aria-expanded="false">+</button>
           </div>
-          <div class="task-tabs" role="tablist" aria-label="Task list">
-            <button class="task-tab is-active" id="all-tasks-tab" type="button" role="tab" aria-selected="true">All tasks</button>
-            <button class="task-tab" id="assigned-tasks-tab" type="button" role="tab" aria-selected="false">Assigned to me</button>
+          <div class="task-tabs" role="tablist" aria-label="Task views">
+            <button class="task-tab is-active" id="all-tasks-tab" type="button" role="tab" aria-controls="task-list-area" aria-selected="true">All tasks</button>
+            <button class="task-tab" id="assigned-tasks-tab" type="button" role="tab" aria-controls="task-list-area" aria-selected="false">Assigned to me</button>
+            <button class="task-tab" id="event-teammates-tab" type="button" role="tab" aria-controls="task-members-host" aria-selected="false">Teammates</button>
           </div>
           <div id="task-form-host" hidden></div>
-          <button class="task-members-toggle" id="toggle-members-form" type="button" aria-expanded="false">Manage event teammates</button>
-          <div id="task-members-host" hidden></div>
-          <div class="task-list-area" id="task-list-area" aria-live="polite">
+          <div id="task-members-host" role="tabpanel" aria-labelledby="event-teammates-tab" hidden></div>
+          <div class="task-list-area" id="task-list-area" role="tabpanel" aria-labelledby="all-tasks-tab" aria-live="polite">
           <% if (tasks.length > 0) { %>
             <script type="application/json" id="initial-task-data"><%- JSON.stringify(tasks).replace(/</g, "\\u003c") %></script>
             <ul class="task-list task-list-initial">

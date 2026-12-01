@@ -162,7 +162,7 @@ async function canAccessEvent(eventId, userId) {
 async function listEventMembers(eventId, userId) {
   const result = await pool.query(
     `
-      SELECT users.id, users.display_name,
+      SELECT users.id, users.display_name, users.email,
              (events.owner_user_id = users.id) AS is_owner
       FROM events
       JOIN users ON users.id = events.owner_user_id
@@ -172,7 +172,7 @@ async function listEventMembers(eventId, userId) {
           WHERE event_members.event_id = events.id AND event_members.user_id = $2
         ))
       UNION
-      SELECT users.id, users.display_name, FALSE AS is_owner
+      SELECT users.id, users.display_name, users.email, FALSE AS is_owner
       FROM event_members
       JOIN users ON users.id = event_members.user_id
       WHERE event_members.event_id = $1
@@ -204,6 +204,35 @@ async function addEventMember(eventId, ownerUserId, email) {
       RETURNING user_id
     `,
     [eventId, ownerUserId, email.trim()]
+  );
+
+  return result.rowCount > 0;
+}
+
+async function removeEventMember(eventId, ownerUserId, memberUserId) {
+  const result = await pool.query(
+    `
+      WITH removed AS (
+        DELETE FROM event_members
+        WHERE event_id = $1
+          AND user_id = $3
+          AND user_id <> $2
+          AND EXISTS (
+            SELECT 1 FROM events
+            WHERE events.id = $1 AND events.owner_user_id = $2
+          )
+        RETURNING user_id
+      ), unassigned AS (
+        UPDATE tasks
+        SET assigned_to_user_id = NULL,
+            updated_at = NOW()
+        WHERE event_id = $1
+          AND assigned_to_user_id IN (SELECT user_id FROM removed)
+        RETURNING id
+      )
+      SELECT user_id FROM removed
+    `,
+    [eventId, ownerUserId, memberUserId]
   );
 
   return result.rowCount > 0;
@@ -510,6 +539,7 @@ module.exports = {
   canAccessEvent,
   listEventMembers,
   addEventMember,
+  removeEventMember,
   findEventForUser,
   updateEventForUser,
   deleteEventForUser,

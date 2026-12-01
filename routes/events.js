@@ -8,6 +8,7 @@ const {
   deleteEventForUser,
   listEventMembers,
   addEventMember,
+  removeEventMember,
   findUserByEmail
 } = require("../db");
 const {
@@ -59,6 +60,25 @@ router.post("/:id/members", async (req, res, next) => {
       return res.status(409).json({ errors: ["That teammate is already on this event"] });
     }
     res.status(201).json({ id: teammate.id, email: teammate.email, display_name: teammate.display_name });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/:id/members/:memberId", async (req, res, next) => {
+  if (!isPositiveInteger(req.params.id) || !isPositiveInteger(req.params.memberId)) {
+    return res.status(404).json({ errors: ["Teammate not found"] });
+  }
+
+  try {
+    if (!(await isEventOwner(req.params.id, req.user.id))) {
+      return res.status(404).json({ errors: ["Event not found"] });
+    }
+    const removed = await removeEventMember(req.params.id, req.user.id, req.params.memberId);
+    if (!removed) {
+      return res.status(404).json({ errors: ["Teammate not found"] });
+    }
+    res.status(204).end();
   } catch (error) {
     next(error);
   }
