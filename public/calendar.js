@@ -69,6 +69,15 @@ export function createCalendar(container) {
   const grid = document.createElement("div");
   grid.className = "calendar-grid";
 
+  const events = Array.from(document.querySelectorAll(".event-list .event-card[data-event-id]"), (card) => ({
+    id: card.dataset.eventId,
+    name: card.querySelector(".event-card-title")?.textContent.trim() || "Untitled event",
+    startsAt: new Date(card.dataset.startsAt),
+    endsAt: card.dataset.endsAt ? new Date(card.dataset.endsAt) : null,
+    location: card.querySelector(".event-card-location")?.textContent.trim() || "",
+    color: getComputedStyle(card).getPropertyValue("--event-color").trim() || "var(--color-accent)"
+  })).filter((event) => !Number.isNaN(event.startsAt.getTime()));
+
   container.replaceChildren(header, weekdayRow, grid);
 
   function changeMonth(offset) {
@@ -86,7 +95,8 @@ export function createCalendar(container) {
       year: "numeric"
     });
 
-    const cells = getMonthGridDates(viewYear, viewMonth).map((date) => {
+    const dates = getMonthGridDates(viewYear, viewMonth);
+    const cells = dates.map((date) => {
       const cell = document.createElement("div");
       cell.className = "calendar-day";
       cell.dataset.date = toDateKey(date);
@@ -109,6 +119,71 @@ export function createCalendar(container) {
       number.textContent = date.getDate();
       cell.append(number);
 
+      const dayEvents = events.filter((event) => {
+        const startsKey = toDateKey(event.startsAt);
+        const endsKey = event.endsAt && toDateKey(event.endsAt) > startsKey
+          ? toDateKey(event.endsAt)
+          : startsKey;
+        return cell.dataset.date >= startsKey && cell.dataset.date <= endsKey;
+      }).sort((first, second) => first.startsAt - second.startsAt || first.name.localeCompare(second.name));
+
+      if (dayEvents.length) {
+        cell.classList.add(dayEvents.length === 1 ? "has-one-event" : "has-multiple-events");
+        const eventArea = document.createElement("div");
+        eventArea.className = "calendar-events";
+        function addEvent(event, compact) {
+          const eventButton = document.createElement("button");
+          eventButton.type = "button";
+          eventButton.className = `calendar-event${compact ? " is-compact" : ""}`;
+          eventButton.dataset.eventId = event.id;
+          eventButton.style.setProperty("--event-color", event.color);
+          eventButton.setAttribute("aria-label", `Open ${event.name}, ${describeEventDay(event, cell.dataset.date)}`);
+
+          const eventName = document.createElement("span");
+          eventName.className = "calendar-event-title";
+          eventName.textContent = event.name;
+          eventButton.append(eventName);
+
+          const time = document.createElement("span");
+          time.className = "calendar-event-time";
+          time.textContent = describeEventDay(event, cell.dataset.date);
+          eventButton.append(time);
+
+          if (!compact && event.location) {
+            const location = document.createElement("span");
+            location.className = "calendar-event-location";
+            location.textContent = event.location;
+            eventButton.append(location);
+          }
+          eventArea.append(eventButton);
+        }
+
+        function renderEventItems(expanded = false) {
+          eventArea.replaceChildren();
+          const visibleEvents = expanded ? dayEvents : dayEvents.slice(0, 2);
+          for (const event of visibleEvents) addEvent(event, dayEvents.length > 1);
+          if (!expanded && dayEvents.length > 2) {
+            const more = document.createElement("button");
+            more.type = "button";
+            more.className = "calendar-events-more";
+            more.textContent = `+${dayEvents.length - 2} more`;
+            more.setAttribute("aria-label", `Show ${dayEvents.length - 2} more events on ${cell.dataset.date}`);
+            more.addEventListener("click", () => renderEventItems(true));
+            eventArea.append(more);
+          } else if (expanded && dayEvents.length > 2) {
+            const less = document.createElement("button");
+            less.type = "button";
+            less.className = "calendar-events-more";
+            less.textContent = "Show less";
+            less.addEventListener("click", () => renderEventItems(false));
+            eventArea.append(less);
+          }
+        }
+
+        renderEventItems(false);
+        cell.append(eventArea);
+      }
+
       return cell;
     });
 
@@ -116,4 +191,19 @@ export function createCalendar(container) {
   }
 
   render();
+}
+
+function describeEventDay(event, dateKey) {
+  const startKey = toDateKey(event.startsAt);
+  const endKey = event.endsAt ? toDateKey(event.endsAt) : startKey;
+  if (dateKey > startKey && dateKey < endKey) return "Continues";
+  if (dateKey === endKey && dateKey > startKey) {
+    return `Ends ${event.endsAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+  }
+  const startTime = event.startsAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (event.endsAt && startKey === endKey) {
+    const endTime = event.endsAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    return `${startTime}–${endTime}`;
+  }
+  return `Starts ${startTime}`;
 }

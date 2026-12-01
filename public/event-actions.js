@@ -51,14 +51,16 @@ if (detailsDialog) {
     }
   }
 
-  document.querySelectorAll(".event-card[data-event-id]").forEach((card) => {
-    card.addEventListener("click", () => showEvent(card.dataset.eventId));
-    card.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        showEvent(card.dataset.eventId);
-      }
-    });
+  document.addEventListener("click", (event) => {
+    const card = event.target.closest(".event-card[data-event-id], .calendar-event[data-event-id]");
+    if (card) showEvent(card.dataset.eventId);
+  });
+  document.addEventListener("keydown", (event) => {
+    const card = event.target.closest(".event-card[data-event-id]");
+    if (card && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      showEvent(card.dataset.eventId);
+    }
   });
 
   const closeDetails = () => detailsDialog.close();

@@ -282,10 +282,11 @@ body {
 }
 
 .calendar-day {
-  min-height: 96px;
-  padding: 8px;
+  min-height: 112px;
+  padding: 7px;
   border-right: 1px solid var(--color-border);
   border-bottom: 1px solid var(--color-border);
+  overflow: hidden;
 }
 
 .calendar-day:nth-child(7n) {
@@ -318,6 +319,66 @@ body {
   background: var(--color-accent);
   border-radius: 50%;
   font-weight: 600;
+}
+
+.calendar-events {
+  display: grid;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.calendar-event {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 7px;
+  color: color-mix(in srgb, var(--event-color) 82%, #24222d);
+  text-align: left;
+  background: color-mix(in srgb, var(--event-color) 12%, white);
+  border: 0;
+  border-left: 3px solid var(--event-color);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.calendar-event:hover { filter: saturate(1.12); }
+.calendar-event:focus-visible, .calendar-events-more:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.calendar-event-title, .calendar-event-time, .calendar-event-location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-event-title { font-size: 11px; font-weight: 600; }
+.calendar-event-time, .calendar-event-location { font-size: 10px; }
+.calendar-event-location { opacity: 0.82; }
+
+.calendar-event.is-compact {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 6px;
+}
+
+.calendar-event.is-compact .calendar-event-title { flex: 1; }
+.calendar-event.is-compact .calendar-event-time { flex: none; max-width: 42%; }
+
+.calendar-events-more {
+  justify-self: start;
+  padding: 1px 4px;
+  color: var(--color-muted);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.calendar-day.is-outside .calendar-event { opacity: 0.65; }
+
+@media (max-width: 700px) {
+  .calendar-day { min-height: 88px; padding: 4px; }
+  .calendar-event { padding: 4px; }
+  .calendar-event-title { font-size: 10px; }
+  .calendar-event-time, .calendar-event-location, .calendar-events-more { font-size: 9px; }
+  .calendar-event.is-compact { display: grid; gap: 2px; }
+  .calendar-event.is-compact .calendar-event-time { max-width: 100%; }
 }
 
 @media (max-width: 1000px) {

@@ -57,7 +57,7 @@
             <div class="event-list">
               <% const eventColors = ["#2f5d46", "#ad7050", "#8673a1", "#4f8197", "#9a8038"]; %>
               <% events.forEach((event, index) => { %>
-                <article class="event-card" data-event-id="<%= event.id %>" data-starts-at="<%= new Date(event.starts_at).toISOString() %>" data-budget="<%= event.budget === null ? "" : Number(event.budget) %>" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Open details for <%= event.name %>" style="--event-color: <%= eventColors[index % eventColors.length] %>">
+                <article class="event-card" data-event-id="<%= event.id %>" data-starts-at="<%= new Date(event.starts_at).toISOString() %>" data-ends-at="<%= event.ends_at ? new Date(event.ends_at).toISOString() : "" %>" data-budget="<%= event.budget === null ? "" : Number(event.budget) %>" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Open details for <%= event.name %>" style="--event-color: <%= eventColors[index % eventColors.length] %>">
                   <h3 class="event-card-title"><%= event.name %></h3>
                   <p class="event-card-date"><%= new Date(event.starts_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) %></p>
                   <div class="event-card-meta">
