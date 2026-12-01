@@ -165,6 +165,20 @@
                 </div>
               <% } %>
             </dl>
+            <div class="event-budget-section" id="event-budget-section" data-event-budget="<%= event.budget !== null && event.budget !== undefined ? Number(event.budget) : '' %>">
+              <div class="event-budget-header">
+                <span>Objects budget</span>
+                <strong id="event-budget-summary">$0.00</strong>
+              </div>
+              <% if (event.budget !== null && event.budget !== undefined) { %>
+                <div class="budget-progress">
+                  <div id="event-budget-bar" class="budget-progress-bar"></div>
+                </div>
+                <p id="event-budget-remaining" class="event-budget-remaining"></p>
+              <% } else { %>
+                <p class="event-budget-remaining">No event budget set.</p>
+              <% } %>
+            </div>
           </aside>
         <% } %>
 

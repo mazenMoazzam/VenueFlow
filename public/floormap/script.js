@@ -330,7 +330,7 @@ function copyObject() {
     clipboard = cloned;
     pasteOffset = 20;
     updateContextMenuState();
-  }, ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset']);
+  }, SERIALIZED_PROPS);
 }
 
 function pasteObject(targetX, targetY) {
@@ -366,7 +366,7 @@ function pasteObject(targetX, targetY) {
     saveState();
     updatePropertiesPanel();
     updateContextMenuState();
-  }, ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset']);
+  }, SERIALIZED_PROPS);
 }
 
 function deleteSelected() {
@@ -430,6 +430,10 @@ canvas.on('object:moving', (e) => {
     });
   }
   clampToBounds(e.target);
+});
+
+canvas.on('object:rotating', () => {
+  updatePropertiesPanel();
 });
 
 canvas.on('object:scaling', (e) => {
@@ -928,9 +932,43 @@ if (propRotation) {
 }
 
 function updateTotalObjectsCost() {
-  if (!objectsTotalCostEl) return;
   const total = canvas.getObjects().reduce((sum, obj) => sum + (Number(obj.cost) || 0), 0);
-  objectsTotalCostEl.textContent = `$${total.toFixed(2)}`;
+  if (objectsTotalCostEl) {
+    objectsTotalCostEl.textContent = `$${total.toFixed(2)}`;
+  }
+
+  const budgetSection = document.getElementById('event-budget-section');
+  if (!budgetSection) return;
+
+  const summaryEl = document.getElementById('event-budget-summary');
+  const barEl = document.getElementById('event-budget-bar');
+  const remainingEl = document.getElementById('event-budget-remaining');
+  const rawBudget = budgetSection.dataset.eventBudget;
+  const hasBudget = rawBudget !== undefined && rawBudget !== '';
+
+  if (!hasBudget) {
+    if (summaryEl) summaryEl.textContent = `$${total.toFixed(2)}`;
+    return;
+  }
+
+  const budget = Number(rawBudget);
+  const diff = budget - total;
+  const isOver = diff < 0;
+  const pct = budget > 0 ? Math.min(100, (total / budget) * 100) : (total > 0 ? 100 : 0);
+
+  if (summaryEl) {
+    summaryEl.textContent = `$${total.toFixed(2)} / $${budget.toFixed(2)}`;
+  }
+  if (barEl) {
+    barEl.style.width = `${pct}%`;
+    barEl.classList.toggle('is-over', isOver);
+  }
+  if (remainingEl) {
+    remainingEl.classList.toggle('is-over', isOver);
+    remainingEl.textContent = isOver
+      ? `Over budget by $${Math.abs(diff).toFixed(2)}`
+      : `$${diff.toFixed(2)} remaining`;
+  }
 }
 
 if (propCost) {
