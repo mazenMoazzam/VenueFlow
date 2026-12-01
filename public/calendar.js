@@ -89,6 +89,13 @@ export function createCalendar(container) {
     location: card.querySelector(".event-card-location")?.textContent.trim() || "",
     color: getComputedStyle(card).getPropertyValue("--event-color").trim() || "var(--color-accent)"
   })).filter((event) => !Number.isNaN(event.startsAt.getTime()));
+  const eventColors = new Map(events.map((event) => [String(event.id), event.color]));
+  let tasks = [];
+
+  document.addEventListener("venueflow:tasks-changed", (changeEvent) => {
+    tasks = (changeEvent.detail || []).filter((task) => task.due_date);
+    render();
+  });
 
   container.replaceChildren(header, weekdayRow, grid);
 
@@ -97,6 +104,34 @@ export function createCalendar(container) {
     viewYear = target.getFullYear();
     viewMonth = target.getMonth();
     render();
+  }
+
+  function createTaskChip({ task, startColumn, lane }, weekDates) {
+    const isDone = Boolean(task.completed_at);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "calendar-event calendar-week-event calendar-task";
+    if (isDone) chip.classList.add("is-complete");
+    if (weekDates[startColumn].getMonth() !== viewMonth) chip.classList.add("is-outside-month");
+    chip.dataset.eventId = task.event_id;
+    chip.style.setProperty("--event-color", eventColors.get(String(task.event_id)) || "var(--color-accent)");
+    chip.style.gridColumn = `${startColumn + 1} / ${startColumn + 2}`;
+    chip.style.gridRow = String(lane + 1);
+    const status = isDone ? "done" : "due";
+    chip.title = `Task ${status}: ${task.title} · ${task.event_name}`;
+    chip.setAttribute("aria-label", `Task ${status}: ${task.title}, for ${task.event_name}. Open event.`);
+
+    const mark = document.createElement("span");
+    mark.className = "calendar-task-mark";
+    mark.setAttribute("aria-hidden", "true");
+    mark.textContent = isDone ? "✓" : "○";
+
+    const title = document.createElement("span");
+    title.className = "calendar-event-title";
+    title.textContent = task.title;
+
+    chip.append(mark, title);
+    return chip;
   }
 
   function render() {
@@ -139,10 +174,19 @@ export function createCalendar(container) {
           const startColumn = Math.max(0, weekDates.findIndex((date) => toDateKey(date) >= range.start));
           const afterEndColumn = weekDates.findIndex((date) => toDateKey(date) > range.end);
           const endColumn = afterEndColumn === -1 ? 6 : Math.min(6, afterEndColumn - 1);
-          return { event, range, startColumn, endColumn };
+          return { kind: "event", event, range, startColumn, endColumn };
         })
         .filter(Boolean)
         .sort((a, b) => a.startColumn - b.startColumn || a.endColumn - b.endColumn || a.event.startsAt - b.event.startsAt);
+
+      const weekTasks = tasks
+        .filter((task) => task.due_date >= weekStart && task.due_date <= weekEnd)
+        .map((task) => {
+          const column = weekDates.findIndex((date) => toDateKey(date) === task.due_date);
+          return { kind: "task", task, startColumn: column, endColumn: column };
+        })
+        .sort((a, b) => a.startColumn - b.startColumn || Boolean(a.task.completed_at) - Boolean(b.task.completed_at));
+      weekEvents.push(...weekTasks);
 
       // Greedy interval partitioning gives overlapping events separate rows.
       const laneEndColumns = [];
@@ -156,7 +200,7 @@ export function createCalendar(container) {
       const laneCount = laneEndColumns.length;
       const laneHeights = Array(laneCount).fill(28);
       for (const item of weekEvents) {
-        item.isDetailed = !weekEvents.some((other) => other !== item
+        item.isDetailed = item.kind === "event" && !weekEvents.some((other) => other !== item
           && item.startColumn <= other.endColumn
           && other.startColumn <= item.endColumn);
         if (item.isDetailed) laneHeights[item.lane] = 60;
@@ -172,6 +216,10 @@ export function createCalendar(container) {
         eventLayer.style.gridTemplateRows = laneHeights.map((height) => `${height}px`).join(" ");
 
         for (const item of weekEvents) {
+          if (item.kind === "task") {
+            eventLayer.append(createTaskChip(item, weekDates));
+            continue;
+          }
           const { event, range, startColumn, endColumn, lane, isDetailed } = item;
           const eventButton = document.createElement("button");
           eventButton.type = "button";
