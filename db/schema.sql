@@ -7,9 +7,23 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS floormaps (
+  id BIGSERIAL PRIMARY KEY,
+  owner_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT 'Untitled Floor Plan',
+  is_template BOOLEAN NOT NULL DEFAULT FALSE,
+  canvas_data JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS floormaps_owner_user_id_idx ON floormaps(owner_user_id);
+CREATE INDEX IF NOT EXISTS floormaps_owner_template_idx ON floormaps(owner_user_id, is_template);
+
 CREATE TABLE IF NOT EXISTS events (
   id BIGSERIAL PRIMARY KEY,
   owner_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  floorplan_id BIGINT REFERENCES floormaps(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
   description TEXT,
   starts_at TIMESTAMPTZ NOT NULL,
@@ -42,8 +56,12 @@ BEGIN
 END
 $$;
 
+ALTER TABLE events
+  ADD COLUMN IF NOT EXISTS floorplan_id BIGINT REFERENCES floormaps(id) ON DELETE SET NULL;
+
 CREATE INDEX IF NOT EXISTS events_owner_user_id_idx ON events(owner_user_id);
 CREATE INDEX IF NOT EXISTS events_starts_at_idx ON events(starts_at);
+CREATE INDEX IF NOT EXISTS events_floorplan_id_idx ON events(floorplan_id);
 
 CREATE TABLE IF NOT EXISTS tasks (
   id BIGSERIAL PRIMARY KEY,

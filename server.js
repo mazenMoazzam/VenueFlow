@@ -5,10 +5,12 @@ const PgSession = require("connect-pg-simple")(session);
 const emptyRouter = require("./routes/empty");
 const eventsRouter = require("./routes/events");
 const tasksRouter = require("./routes/tasks");
+const floormapsRouter = require("./routes/floormaps");
 const attachDemoUser = require("./middleware/demoUser");
 const authRouter = require("./routes/auth");
 const { requireAuth } = require("./middleware/auth");
-const { pool, initializeDatabase, listEventsForUser } = require("./db");
+const { pool, initializeDatabase, listEventsForUser, findEventForUser } = require("./db");
+const { isPositiveInteger } = require("./routes/validation");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -51,6 +53,7 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/empty", emptyRouter);
 app.use("/api/events", requireAuth, eventsRouter);
 app.use("/api/tasks", attachDemoUser, tasksRouter);
+app.use("/api/floormaps", requireAuth, floormapsRouter);
 app.use("/", authRouter);
 
 app.get("/", requireAuth, async (req, res, next) => {
@@ -62,8 +65,25 @@ app.get("/", requireAuth, async (req, res, next) => {
   }
 });
 
-app.get("/floormap", requireAuth, (_req, res) => {
-  res.render("floormap");
+app.get("/floormap", requireAuth, async (req, res, next) => {
+  try {
+    let initialEventId = null;
+    let initialFloormapId = isPositiveInteger(req.query.id) ? Number(req.query.id) : null;
+
+    if (isPositiveInteger(req.query.eventId)) {
+      const event = await findEventForUser(req.query.eventId, req.user.id);
+      if (event) {
+        initialEventId = event.id;
+        if (!initialFloormapId && event.floorplan_id) {
+          initialFloormapId = event.floorplan_id;
+        }
+      }
+    }
+
+    res.render("floormap", { initialEventId, initialFloormapId });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use((_req, res) => {

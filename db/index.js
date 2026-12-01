@@ -245,6 +245,161 @@ async function setTaskCompleted(taskId, userId, completed) {
   return result.rows[0] || null;
 }
 
+async function resolveUniqueFloormapName(ownerUserId, desiredName, excludeId = null) {
+  const baseName = trimOrNull(desiredName) || "Untitled Floor Plan";
+  const result = await pool.query(
+    `
+      SELECT name
+      FROM floormaps
+      WHERE owner_user_id = $1
+        AND ($2::bigint IS NULL OR id <> $2)
+    `,
+    [ownerUserId, excludeId]
+  );
+
+  const existing = new Set(result.rows.map((row) => row.name.toLowerCase()));
+  if (!existing.has(baseName.toLowerCase())) {
+    return baseName;
+  }
+
+  let suffix = 1;
+  while (existing.has(`${baseName} (${suffix})`.toLowerCase())) {
+    suffix += 1;
+  }
+
+  return `${baseName} (${suffix})`;
+}
+
+async function createFloormap({ ownerUserId, name, isTemplate = false, canvasData }) {
+  const uniqueName = await resolveUniqueFloormapName(ownerUserId, name);
+  const result = await pool.query(
+    `
+      INSERT INTO floormaps (owner_user_id, name, is_template, canvas_data)
+      VALUES ($1, $2, $3, $4::jsonb)
+      RETURNING *
+    `,
+    [ownerUserId, uniqueName, Boolean(isTemplate), JSON.stringify(canvasData)]
+  );
+
+  return result.rows[0];
+}
+
+async function listFloormapsForUser(userId, { isTemplate } = {}) {
+  const params = [userId];
+  let filter = "";
+
+  if (typeof isTemplate === "boolean") {
+    params.push(isTemplate);
+    filter = `AND is_template = $${params.length}`;
+  }
+
+  const result = await pool.query(
+    `
+      SELECT id, owner_user_id, name, is_template, created_at, updated_at
+      FROM floormaps
+      WHERE owner_user_id = $1
+      ${filter}
+      ORDER BY updated_at DESC, id DESC
+    `,
+    params
+  );
+
+  return result.rows;
+}
+
+async function findFloormapForUser(floormapId, userId) {
+  const result = await pool.query(
+    `
+      SELECT *
+      FROM floormaps
+      WHERE id = $1 AND owner_user_id = $2
+    `,
+    [floormapId, userId]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function updateFloormapForUser(floormapId, userId, { name, isTemplate, canvasData }) {
+  const updates = ["updated_at = NOW()"];
+  const params = [floormapId, userId];
+
+  if (name !== undefined) {
+    const uniqueName = await resolveUniqueFloormapName(userId, name, floormapId);
+    params.push(uniqueName);
+    updates.push(`name = $${params.length}`);
+  }
+
+  if (typeof isTemplate === "boolean") {
+    params.push(isTemplate);
+    updates.push(`is_template = $${params.length}`);
+  }
+
+  if (canvasData !== undefined) {
+    params.push(JSON.stringify(canvasData));
+    updates.push(`canvas_data = $${params.length}::jsonb`);
+  }
+
+  const result = await pool.query(
+    `
+      UPDATE floormaps
+      SET ${updates.join(", ")}
+      WHERE id = $1 AND owner_user_id = $2
+      RETURNING *
+    `,
+    params
+  );
+
+  return result.rows[0] || null;
+}
+
+async function deleteFloormapForUser(floormapId, userId) {
+  const result = await pool.query(
+    `
+      DELETE FROM floormaps
+      WHERE id = $1 AND owner_user_id = $2
+      RETURNING id
+    `,
+    [floormapId, userId]
+  );
+
+  return result.rowCount > 0;
+}
+
+async function linkFloormapToEvent(eventId, floormapId, userId) {
+  if (floormapId === null) {
+    const result = await pool.query(
+      `
+        UPDATE events
+        SET floorplan_id = NULL,
+            updated_at = NOW()
+        WHERE id = $1 AND owner_user_id = $2
+        RETURNING *
+      `,
+      [eventId, userId]
+    );
+
+    return result.rows[0] || null;
+  }
+
+  const result = await pool.query(
+    `
+      UPDATE events
+      SET floorplan_id = $2,
+          updated_at = NOW()
+      WHERE id = $1
+        AND owner_user_id = $3
+        AND EXISTS (
+          SELECT 1 FROM floormaps WHERE id = $2 AND owner_user_id = $3
+        )
+      RETURNING *
+    `,
+    [eventId, floormapId, userId]
+  );
+
+  return result.rows[0] || null;
+}
+
 module.exports = {
   pool,
   initializeDatabase,
@@ -260,5 +415,11 @@ module.exports = {
   deleteEventForUser,
   createTask,
   listTasksForUser,
-  setTaskCompleted
+  setTaskCompleted,
+  createFloormap,
+  listFloormapsForUser,
+  findFloormapForUser,
+  updateFloormapForUser,
+  deleteFloormapForUser,
+  linkFloormapToEvent
 };
