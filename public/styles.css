@@ -32,8 +32,10 @@ body {
 }
 
 .brand {
+  color: inherit;
   font-size: 18px;
   font-weight: 500;
+  text-decoration: none;
 }
 
 .brand-mark {

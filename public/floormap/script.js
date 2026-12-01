@@ -1291,6 +1291,7 @@ const btnSaveTemplate = document.getElementById('btn-save-template');
 const initialEventId = pageEl?.dataset.eventId ? Number(pageEl.dataset.eventId) : null;
 let currentFloormapId = pageEl?.dataset.floormapId ? Number(pageEl.dataset.floormapId) : null;
 let currentIsTemplate = !initialEventId;
+let hasUnsavedChanges = false;
 
 function setSaveStatus(text, stateClass = '') {
   if (!saveStatusEl) return;
@@ -1299,8 +1300,15 @@ function setSaveStatus(text, stateClass = '') {
 }
 
 function markUnsaved() {
+  hasUnsavedChanges = true;
   setSaveStatus('Unsaved');
 }
+
+window.addEventListener('beforeunload', (e) => {
+  if (!hasUnsavedChanges) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
 
 function syncUrlId(id) {
   const url = new URL(window.location.href);
@@ -1385,6 +1393,7 @@ async function loadFloormap(id) {
     canvas.loadFromJSON(data.canvas_data, () => {
       resizeCanvas();
       finishCanvasLoad();
+      hasUnsavedChanges = isTemplateIntoEvent;
       setSaveStatus(isTemplateIntoEvent ? 'Template loaded (unsaved)' : 'Saved', isTemplateIntoEvent ? '' : 'is-saved');
       refreshObjectLists();
     });
@@ -1444,6 +1453,7 @@ async function saveFloormap({ saveAsNewTemplate = false } = {}) {
       }
     }
 
+    hasUnsavedChanges = false;
     setSaveStatus(saveAsNewTemplate ? 'Template saved' : 'Saved', 'is-saved');
     await refreshFloormapList();
     await refreshObjectLists();
@@ -1472,6 +1482,7 @@ function startNewFloormap() {
   canvas.setBackgroundColor('#ffffff', () => {
     finishCanvasLoad();
     markUnsaved();
+    hasUnsavedChanges = false;
     refreshObjectLists();
   });
 }
