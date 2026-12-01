@@ -358,6 +358,7 @@ body {
 .calendar-week-event {
   display: flex;
   align-items: center;
+  width: auto;
   min-width: 0;
   height: 28px;
   margin: 0 4px;
@@ -369,6 +370,20 @@ body {
 
 .calendar-week-event .calendar-event-title { flex: 1; min-width: 0; }
 .calendar-week-event .calendar-event-time { flex: none; }
+.calendar-week-event.is-detailed {
+  height: auto;
+  min-height: 54px;
+  align-items: stretch;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 8px;
+}
+
+.calendar-week-event.is-detailed .calendar-event-title,
+.calendar-week-event.is-detailed .calendar-event-time,
+.calendar-week-event.is-detailed .calendar-event-location { flex: none; }
+
 .calendar-event:hover { filter: saturate(1.12); }
 .calendar-event:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .calendar-event-title, .calendar-event-time, .calendar-event-location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

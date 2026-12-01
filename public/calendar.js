@@ -36,15 +36,13 @@ function eventDateRange(event) {
 
 function formatEventRange(event, startKey, endKey) {
   if (startKey === endKey) {
-    const startTime = event.startsAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-    if (!event.endsAt || toDateKey(event.endsAt) !== startKey) return startTime;
-    const endTime = event.endsAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-    return `${startTime}–${endTime}`;
+    return event.startsAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   }
 
   const startDate = new Date(`${startKey}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const endDate = new Date(`${endKey}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${startDate}–${endDate}`;
+  const startTime = event.startsAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${startDate}–${endDate} · ${startTime}`;
 }
 
 export function createCalendar(container) {
@@ -156,19 +154,29 @@ export function createCalendar(container) {
       }
 
       const laneCount = laneEndColumns.length;
-      week.style.minHeight = `${Math.max(112, 44 + laneCount * 34)}px`;
+      const laneHeights = Array(laneCount).fill(28);
+      for (const item of weekEvents) {
+        item.isDetailed = !weekEvents.some((other) => other !== item
+          && item.startColumn <= other.endColumn
+          && other.startColumn <= item.endColumn);
+        if (item.isDetailed) laneHeights[item.lane] = 60;
+      }
+      const lanesHeight = laneHeights.reduce((total, height) => total + height, 0) + Math.max(0, laneCount - 1) * 4;
+      week.style.minHeight = `${Math.max(112, 44 + lanesHeight)}px`;
 
       if (weekEvents.length) {
         const eventLayer = document.createElement("div");
         eventLayer.className = "calendar-week-events";
         eventLayer.setAttribute("role", "group");
         eventLayer.setAttribute("aria-label", `Events for week of ${weekStart}`);
+        eventLayer.style.gridTemplateRows = laneHeights.map((height) => `${height}px`).join(" ");
 
         for (const item of weekEvents) {
-          const { event, range, startColumn, endColumn, lane } = item;
+          const { event, range, startColumn, endColumn, lane, isDetailed } = item;
           const eventButton = document.createElement("button");
           eventButton.type = "button";
           eventButton.className = "calendar-event calendar-week-event";
+          if (isDetailed) eventButton.classList.add("is-detailed");
           if (weekDates.slice(startColumn, endColumn + 1).every((date) => date.getMonth() !== viewMonth)) {
             eventButton.classList.add("is-outside-month");
           }
@@ -188,6 +196,13 @@ export function createCalendar(container) {
           eventTime.className = "calendar-event-time";
           eventTime.textContent = formatEventRange(event, range.start, range.end);
           eventButton.append(eventTime);
+
+          if (isDetailed && event.location) {
+            const eventLocation = document.createElement("span");
+            eventLocation.className = "calendar-event-location";
+            eventLocation.textContent = event.location;
+            eventButton.append(eventLocation);
+          }
           eventLayer.append(eventButton);
         }
 
