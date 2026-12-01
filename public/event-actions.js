@@ -113,11 +113,10 @@ if (detailsDialog) {
       const data = floormap.canvas_data || {};
       const room = data.room || { width: 18, length: 12, unit: "m" };
       const objs = Array.isArray(data.objects) ? data.objects : [];
-      const totalCost = objs.reduce((sum, obj) => sum + (Number(obj.cost) || 0), 0);
 
       if (fpPreviewTitle) fpPreviewTitle.textContent = floormap.name || "Floor plan";
       if (fpPreviewMeta) {
-        fpPreviewMeta.textContent = `${room.width} × ${room.length} ${room.unit} · ${objs.length} object${objs.length === 1 ? "" : "s"} · $${totalCost.toFixed(2)}`;
+        fpPreviewMeta.textContent = `${room.width} × ${room.length} ${room.unit} · ${objs.length} object${objs.length === 1 ? "" : "s"}`;
       }
 
       if (fpPreviewEl && window.fabric) {
