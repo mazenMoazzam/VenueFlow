@@ -5,7 +5,10 @@ const {
   isEventOwner,
   findEventForUser,
   updateEventForUser,
-  deleteEventForUser
+  deleteEventForUser,
+  listEventMembers,
+  addEventMember,
+  findUserByEmail
 } = require("../db");
 const {
   isMissing,
@@ -17,6 +20,49 @@ const {
 
 const router = express.Router();
 const EVENT_STATUSES = new Set(["planning", "completed", "cancelled"]);
+
+router.get("/:id/members", async (req, res, next) => {
+  if (!isPositiveInteger(req.params.id)) {
+    return res.status(404).json({ errors: ["Event not found"] });
+  }
+
+  try {
+    const members = await listEventMembers(req.params.id, req.user.id);
+    if (members.length === 0) {
+      return res.status(404).json({ errors: ["Event not found"] });
+    }
+    res.json(members);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/:id/members", async (req, res, next) => {
+  if (!isPositiveInteger(req.params.id)) {
+    return res.status(404).json({ errors: ["Event not found"] });
+  }
+  const email = req.body?.email;
+  if (typeof email !== "string" || email.trim() === "") {
+    return res.status(400).json({ errors: ["Enter the teammate's account email"] });
+  }
+
+  try {
+    if (!(await isEventOwner(req.params.id, req.user.id))) {
+      return res.status(404).json({ errors: ["Event not found"] });
+    }
+    const teammate = await findUserByEmail(email);
+    if (!teammate || Number(teammate.id) === Number(req.user.id)) {
+      return res.status(404).json({ errors: ["No other account was found for that email"] });
+    }
+    const added = await addEventMember(req.params.id, req.user.id, email);
+    if (!added) {
+      return res.status(409).json({ errors: ["That teammate is already on this event"] });
+    }
+    res.status(201).json({ id: teammate.id, email: teammate.email, display_name: teammate.display_name });
+  } catch (error) {
+    next(error);
+  }
+});
 
 function validateEventInput(input) {
   const errors = [];

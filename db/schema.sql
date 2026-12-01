@@ -63,15 +63,38 @@ CREATE INDEX IF NOT EXISTS events_owner_user_id_idx ON events(owner_user_id);
 CREATE INDEX IF NOT EXISTS events_starts_at_idx ON events(starts_at);
 CREATE INDEX IF NOT EXISTS events_floorplan_id_idx ON events(floorplan_id);
 
+CREATE TABLE IF NOT EXISTS event_members (
+  event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  added_by_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (event_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS event_members_user_id_idx ON event_members(user_id);
+
 CREATE TABLE IF NOT EXISTS tasks (
   id BIGSERIAL PRIMARY KEY,
   event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
   due_date DATE,
   completed_at TIMESTAMPTZ,
+  assigned_to_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_by_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE tasks
+  ADD COLUMN IF NOT EXISTS assigned_to_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE tasks
+  ADD COLUMN IF NOT EXISTS created_by_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
+
+UPDATE tasks
+SET assigned_to_user_id = events.owner_user_id
+FROM events
+WHERE tasks.event_id = events.id AND tasks.assigned_to_user_id IS NULL;
+
 CREATE INDEX IF NOT EXISTS tasks_event_id_idx ON tasks(event_id);
 CREATE INDEX IF NOT EXISTS tasks_due_date_idx ON tasks(due_date);
+CREATE INDEX IF NOT EXISTS tasks_assigned_to_user_id_idx ON tasks(assigned_to_user_id);

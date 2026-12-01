@@ -1,5 +1,12 @@
 const express = require("express");
-const { isEventOwner, createTask, listTasksForUser, setTaskCompleted } = require("../db");
+const {
+  canAccessEvent,
+  listEventMembers,
+  createTask,
+  listTasksForUser,
+  setTaskCompleted,
+  deleteTaskForUser
+} = require("../db");
 const { isMissing, isBlank, isValidDate, isPositiveInteger } = require("./validation");
 
 const router = express.Router();
@@ -13,6 +20,10 @@ function validateTaskInput(input) {
 
   if (!isPositiveInteger(input.event_id)) {
     errors.push("Choose an event for this task");
+  }
+
+  if (!isMissing(input.assigned_to_user_id) && !isPositiveInteger(input.assigned_to_user_id)) {
+    errors.push("Choose a valid teammate for this task");
   }
 
   if (!isMissing(input.due_date) && !isValidDate(input.due_date)) {
@@ -39,16 +50,42 @@ router.post("/", async (req, res, next) => {
   }
 
   try {
-    if (!(await isEventOwner(input.event_id, req.user.id))) {
+    if (!(await canAccessEvent(input.event_id, req.user.id))) {
       return res.status(404).json({ errors: ["Event not found"] });
+    }
+
+    const members = await listEventMembers(input.event_id, req.user.id);
+    const assigneeId = isMissing(input.assigned_to_user_id)
+      ? req.user.id
+      : Number(input.assigned_to_user_id);
+    if (!members.some((member) => Number(member.id) === assigneeId)) {
+      return res.status(400).json({ errors: ["Choose someone who belongs to this event"] });
     }
 
     const task = await createTask({
       eventId: input.event_id,
       title: input.title,
-      dueDate: input.due_date
+      dueDate: input.due_date,
+      assignedToUserId: assigneeId,
+      createdByUserId: req.user.id
     });
     res.status(201).json(task);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/:id", async (req, res, next) => {
+  if (!isPositiveInteger(req.params.id)) {
+    return res.status(404).json({ errors: ["Task not found"] });
+  }
+
+  try {
+    const deleted = await deleteTaskForUser(req.params.id, req.user.id);
+    if (!deleted) {
+      return res.status(404).json({ errors: ["Task not found"] });
+    }
+    res.status(204).end();
   } catch (error) {
     next(error);
   }

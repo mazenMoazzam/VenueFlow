@@ -141,6 +141,74 @@ async function isEventOwner(eventId, userId) {
   return result.rowCount > 0;
 }
 
+async function canAccessEvent(eventId, userId) {
+  const result = await pool.query(
+    `
+      SELECT 1
+      FROM events
+      WHERE id = $1 AND owner_user_id = $2
+      UNION
+      SELECT 1
+      FROM event_members
+      WHERE event_id = $1 AND user_id = $2
+      LIMIT 1
+    `,
+    [eventId, userId]
+  );
+
+  return result.rowCount > 0;
+}
+
+async function listEventMembers(eventId, userId) {
+  const result = await pool.query(
+    `
+      SELECT users.id, users.display_name,
+             (events.owner_user_id = users.id) AS is_owner
+      FROM events
+      JOIN users ON users.id = events.owner_user_id
+      WHERE events.id = $1
+        AND (events.owner_user_id = $2 OR EXISTS (
+          SELECT 1 FROM event_members
+          WHERE event_members.event_id = events.id AND event_members.user_id = $2
+        ))
+      UNION
+      SELECT users.id, users.display_name, FALSE AS is_owner
+      FROM event_members
+      JOIN users ON users.id = event_members.user_id
+      WHERE event_members.event_id = $1
+        AND EXISTS (
+          SELECT 1 FROM events
+          WHERE events.id = $1
+            AND (events.owner_user_id = $2 OR EXISTS (
+              SELECT 1 FROM event_members AS requester
+              WHERE requester.event_id = events.id AND requester.user_id = $2
+            ))
+        )
+      ORDER BY is_owner DESC, display_name
+    `,
+    [eventId, userId]
+  );
+
+  return result.rows;
+}
+
+async function addEventMember(eventId, ownerUserId, email) {
+  const result = await pool.query(
+    `
+      INSERT INTO event_members (event_id, user_id, added_by_user_id)
+      SELECT events.id, users.id, $2
+      FROM events
+      JOIN users ON LOWER(users.email) = LOWER($3)
+      WHERE events.id = $1 AND events.owner_user_id = $2 AND users.id <> $2
+      ON CONFLICT (event_id, user_id) DO NOTHING
+      RETURNING user_id
+    `,
+    [eventId, ownerUserId, email.trim()]
+  );
+
+  return result.rowCount > 0;
+}
+
 async function findEventForUser(eventId, userId) {
   const result = await pool.query(
     `
@@ -199,14 +267,14 @@ async function deleteEventForUser(eventId, userId) {
   return result.rowCount > 0;
 }
 
-async function createTask({ eventId, title, dueDate }) {
+async function createTask({ eventId, title, dueDate, assignedToUserId, createdByUserId }) {
   const result = await pool.query(
     `
-      INSERT INTO tasks (event_id, title, due_date)
-      VALUES ($1, $2, $3)
+      INSERT INTO tasks (event_id, title, due_date, assigned_to_user_id, created_by_user_id)
+      VALUES ($1, $2, $3, $4, $5)
       RETURNING *
     `,
-    [eventId, title.trim(), dueDate || null]
+    [eventId, title.trim(), dueDate || null, assignedToUserId || null, createdByUserId]
   );
 
   return result.rows[0];
@@ -215,10 +283,17 @@ async function createTask({ eventId, title, dueDate }) {
 async function listTasksForUser(userId) {
   const result = await pool.query(
     `
-      SELECT tasks.*, events.name AS event_name
+      SELECT tasks.*, events.name AS event_name,
+             assignee.display_name AS assignee_name,
+             assignee.id AS assignee_id
       FROM tasks
       JOIN events ON events.id = tasks.event_id
+      LEFT JOIN users AS assignee ON assignee.id = tasks.assigned_to_user_id
       WHERE events.owner_user_id = $1
+         OR EXISTS (
+           SELECT 1 FROM event_members
+           WHERE event_members.event_id = events.id AND event_members.user_id = $1
+         )
       ORDER BY tasks.completed_at IS NOT NULL, tasks.due_date NULLS LAST, tasks.id
     `,
     [userId]
@@ -236,13 +311,35 @@ async function setTaskCompleted(taskId, userId, completed) {
       FROM events
       WHERE tasks.id = $1
         AND events.id = tasks.event_id
-        AND events.owner_user_id = $2
+        AND (events.owner_user_id = $2 OR EXISTS (
+          SELECT 1 FROM event_members
+          WHERE event_members.event_id = events.id AND event_members.user_id = $2
+        ))
       RETURNING tasks.*
     `,
     [taskId, userId, completed]
   );
 
   return result.rows[0] || null;
+}
+
+async function deleteTaskForUser(taskId, userId) {
+  const result = await pool.query(
+    `
+      DELETE FROM tasks
+      USING events
+      WHERE tasks.id = $1
+        AND events.id = tasks.event_id
+        AND (events.owner_user_id = $2 OR EXISTS (
+          SELECT 1 FROM event_members
+          WHERE event_members.event_id = events.id AND event_members.user_id = $2
+        ))
+      RETURNING tasks.id
+    `,
+    [taskId, userId]
+  );
+
+  return result.rowCount > 0;
 }
 
 async function resolveUniqueFloormapName(ownerUserId, desiredName, excludeId = null) {
@@ -410,12 +507,16 @@ module.exports = {
   createEvent,
   listEventsForUser,
   isEventOwner,
+  canAccessEvent,
+  listEventMembers,
+  addEventMember,
   findEventForUser,
   updateEventForUser,
   deleteEventForUser,
   createTask,
   listTasksForUser,
   setTaskCompleted,
+  deleteTaskForUser,
   createFloormap,
   listFloormapsForUser,
   findFloormapForUser,
