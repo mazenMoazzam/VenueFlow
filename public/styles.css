@@ -168,6 +168,7 @@ body {
 .event-card-meta, .event-card-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
 .event-card-footer { color: var(--color-text); }
 .event-card-location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-card-shared { margin: 0; color: var(--color-accent); font-size: 12px; font-weight: 500; }
 
 .event-details-dialog {
   width: min(680px, calc(100vw - 32px));
@@ -189,6 +190,8 @@ body {
 .event-details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 0; }
 .event-details-grid dt { margin-bottom: 5px; color: var(--color-muted); font-size: 12px; font-weight: 500; }
 .event-details-grid dd { margin: 0; overflow-wrap: anywhere; }
+.event-details-shared { margin: 22px 0 0; padding: 10px 12px; color: var(--color-muted); background: var(--color-bg); border-radius: 6px; font-size: 13px; }
+.event-details-shared[hidden] { display: none; }
 .event-details-actions { display: flex; align-items: center; gap: 8px; margin-top: 26px; }
 .event-details-action-spacer { flex: 1; }
 .event-details-message { margin: 16px 24px 0; color: var(--color-muted); }
