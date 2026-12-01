@@ -136,7 +136,39 @@
         </div>
       </section>
 
-      <aside class="panel properties-panel">
+      <div class="right-column">
+        <% if (event) { %>
+          <aside class="panel event-details-panel">
+            <h2 class="panel-title">Event details</h2>
+            <p class="event-summary-name"><%= event.name %></p>
+            <dl class="event-summary-list">
+              <div class="event-summary-row">
+                <dt>Starts</dt>
+                <dd><%= new Date(event.starts_at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) %></dd>
+              </div>
+              <% if (event.ends_at) { %>
+                <div class="event-summary-row">
+                  <dt>Ends</dt>
+                  <dd><%= new Date(event.ends_at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) %></dd>
+                </div>
+              <% } %>
+              <% if (event.location) { %>
+                <div class="event-summary-row">
+                  <dt>Location</dt>
+                  <dd><%= event.location %></dd>
+                </div>
+              <% } %>
+              <% if (event.expected_attendees !== null && event.expected_attendees !== undefined) { %>
+                <div class="event-summary-row">
+                  <dt>Guests</dt>
+                  <dd><%= event.expected_attendees %></dd>
+                </div>
+              <% } %>
+            </dl>
+          </aside>
+        <% } %>
+
+        <aside class="panel properties-panel">
         <h2 class="panel-title">Object properties</h2>
         <div id="no-selection" class="empty-state">
           <p>Select a shape on the canvas to view and edit its properties.</p>
@@ -212,6 +244,7 @@
           </div>
         </div>
       </aside>
+      </div>
     </div>
   </main>
 

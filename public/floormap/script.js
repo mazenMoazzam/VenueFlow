@@ -3,9 +3,9 @@ fabric.Object.prototype.strokeUniform = true;
 fabric.Object.prototype.lockScalingFlip = true;
 
 fabric.Object.prototype.transparentCorners = false;
-fabric.Object.prototype.borderColor = '#22c55e';
+fabric.Object.prototype.borderColor = '#2f5d46';
 fabric.Object.prototype.cornerColor = '#ffffff';
-fabric.Object.prototype.cornerStrokeColor = '#22c55e';
+fabric.Object.prototype.cornerStrokeColor = '#2f5d46';
 fabric.Object.prototype.cornerStyle = 'circle';
 fabric.Object.prototype.cornerSize = 8;
 fabric.Object.prototype.padding = 0;

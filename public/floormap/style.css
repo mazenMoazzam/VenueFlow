@@ -4,6 +4,11 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
+  margin-bottom: 20px;
+}
+
+.page-header h1 {
+  margin: 0;
 }
 
 .floormap-header-controls {
@@ -35,7 +40,7 @@
 .floormap-select:focus,
 .floormap-name-input:focus {
   outline: none;
-  border-color: #22c55e;
+  border-color: var(--color-accent);
 }
 
 .property-select {
@@ -51,7 +56,7 @@
 
 .property-select:focus {
   outline: none;
-  border-color: #22c55e;
+  border-color: var(--color-accent);
 }
 
 .sidebar-tabs {
@@ -162,7 +167,7 @@
 }
 
 .preset-status.is-saved {
-  color: #16a34a;
+  color: var(--color-accent);
 }
 
 .preset-status.is-error {
@@ -182,7 +187,7 @@
 }
 
 .save-status.is-saved {
-  color: #16a34a;
+  color: var(--color-accent);
 }
 
 .save-status.is-error {
@@ -190,20 +195,20 @@
 }
 
 .toolbar-btn-primary {
-  background: #22c55e;
-  border-color: #16a34a;
+  background: var(--color-accent);
+  border-color: var(--color-accent);
   color: #ffffff;
   font-weight: 600;
 }
 
 .toolbar-btn-primary:hover:not(:disabled) {
-  background: #16a34a;
-  border-color: #15803d;
+  background: #244a37;
+  border-color: #244a37;
 }
 
 .floormap-layout {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 280px;
+  grid-template-columns: 260px minmax(0, 1fr) 300px;
   gap: 16px;
   align-items: start;
 }
@@ -230,8 +235,8 @@
 }
 
 .palette-card:hover {
-  border-color: #22c55e;
-  background: #f9fbf9;
+  border-color: var(--color-accent);
+  background: #eeede7;
   transform: translateY(-1px);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
 }
@@ -301,8 +306,8 @@
 }
 
 .toolbar-btn:hover:not(:disabled) {
-  border-color: #22c55e;
-  background: #f9fbf9;
+  border-color: var(--color-accent);
+  background: #eeede7;
 }
 
 .toolbar-btn:disabled {
@@ -317,9 +322,9 @@
 }
 
 .toolbar-btn.is-active {
-  border-color: #22c55e;
-  background: #f0fdf4;
-  color: #15803d;
+  border-color: var(--color-accent);
+  background: #eeede7;
+  color: var(--color-accent);
 }
 
 .toolbar-room-size {
@@ -352,7 +357,7 @@
 .toolbar-num-input:focus,
 .toolbar-unit-select:focus {
   outline: none;
-  border-color: #22c55e;
+  border-color: var(--color-accent);
 }
 
 .canvas-container.has-grid {
@@ -537,7 +542,7 @@
 }
 
 .name-display:focus-within {
-  border-color: #22c55e;
+  border-color: var(--color-accent);
 }
 
 .name-preview {
@@ -594,7 +599,7 @@
 }
 
 .input-with-unit:focus-within {
-  border-color: #22c55e;
+  border-color: var(--color-accent);
 }
 
 .dimension-input {
@@ -629,7 +634,7 @@
 }
 
 .ratio-lock-label input[type="checkbox"] {
-  accent-color: #22c55e;
+  accent-color: var(--color-accent);
   cursor: pointer;
   margin: 0;
 }
@@ -688,6 +693,44 @@
   height: 1px;
   background: var(--color-border);
   margin: 4px 0;
+}
+
+.right-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.event-summary-name {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.event-summary-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.event-summary-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.event-summary-row dt {
+  color: var(--color-muted);
+}
+
+.event-summary-row dd {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: 500;
+  text-align: right;
 }
 
 @media (max-width: 1000px) {
