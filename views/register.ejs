@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign up · VenueFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <span class="brand"><span class="brand-mark">✳</span> Venueflow</span>
+    </header>
+
+    <main class="auth-page">
+      <form class="auth-card" method="POST" action="/register">
+        <h1 class="auth-title">Create an account</h1>
+        <p class="auth-subtitle">Sign up to start planning your events.</p>
+
+        <% if (error) { %>
+          <p class="form-error" role="alert"><%= error %></p>
+        <% } %>
+
+        <label class="form-field">
+          <span>Name</span>
+          <input type="text" name="displayName" value="<%= displayName %>" autocomplete="name" required autofocus />
+        </label>
+
+        <label class="form-field">
+          <span>Email</span>
+          <input type="email" name="email" value="<%= email %>" autocomplete="email" required />
+        </label>
+
+        <label class="form-field">
+          <span>Password</span>
+          <input type="password" name="password" autocomplete="new-password" minlength="<%= minPasswordLength %>" required />
+        </label>
+
+        <button class="button-primary" type="submit">Sign up</button>
+
+        <p class="auth-switch">Already have an account? <a href="/login">Log in</a></p>
+      </form>
+    </main>
+  </body>
+</html>
