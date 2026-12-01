@@ -1,3 +1,69 @@
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.floormap-header-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.floormap-select,
+.floormap-name-input {
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.floormap-name-input {
+  width: 200px;
+  font-weight: 500;
+}
+
+.floormap-select {
+  max-width: 210px;
+}
+
+.floormap-select:focus,
+.floormap-name-input:focus {
+  outline: none;
+  border-color: #22c55e;
+}
+
+.save-status {
+  font-size: 12px;
+  color: var(--color-muted);
+  padding: 0 4px;
+}
+
+.save-status.is-saved {
+  color: #16a34a;
+}
+
+.save-status.is-error {
+  color: #ef4444;
+}
+
+.toolbar-btn-primary {
+  background: #22c55e;
+  border-color: #16a34a;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.toolbar-btn-primary:hover:not(:disabled) {
+  background: #16a34a;
+  border-color: #15803d;
+}
+
 .floormap-layout {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr) 280px;

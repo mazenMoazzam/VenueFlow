@@ -46,11 +46,17 @@ window.addEventListener('resize', resizeCanvas);
 const undoStack = [];
 const redoStack = [];
 const MAX_HISTORY = 50;
+const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset'];
 let isHistoryProcessing = false;
+let isInitializing = true;
+
+function getCanvasData() {
+  return canvas.toJSON(SERIALIZED_PROPS);
+}
 
 function saveState() {
   if (isHistoryProcessing) return;
-  const json = JSON.stringify(canvas.toJSON(['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset']));
+  const json = JSON.stringify(getCanvasData());
   if (undoStack.length > 0 && undoStack[undoStack.length - 1] === json) {
     return;
   }
@@ -60,6 +66,9 @@ function saveState() {
   }
   redoStack.length = 0;
   updateHistoryButtons();
+  if (!isInitializing) {
+    markUnsaved();
+  }
 }
 
 function undo() {
@@ -228,6 +237,11 @@ function deleteSelected() {
 }
 
 window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    saveFloormap();
+    return;
+  }
   if (e.key === 'Escape') {
     hideContextMenu();
     return;
@@ -956,6 +970,195 @@ function clampToBounds(target) {
   target.setCoords();
 }
 
+const pageEl = document.querySelector('.page');
+const floormapSelect = document.getElementById('floormap-select');
+const floormapNameInput = document.getElementById('floormap-name');
+const saveStatusEl = document.getElementById('save-status');
+const btnNew = document.getElementById('btn-new');
+const btnSave = document.getElementById('btn-save');
+const btnSaveTemplate = document.getElementById('btn-save-template');
+
+const initialEventId = pageEl?.dataset.eventId ? Number(pageEl.dataset.eventId) : null;
+let currentFloormapId = pageEl?.dataset.floormapId ? Number(pageEl.dataset.floormapId) : null;
+let currentIsTemplate = !initialEventId;
+
+function setSaveStatus(text, stateClass = '') {
+  if (!saveStatusEl) return;
+  saveStatusEl.textContent = text;
+  saveStatusEl.className = `save-status${stateClass ? ` ${stateClass}` : ''}`;
+}
+
+function markUnsaved() {
+  setSaveStatus('Unsaved');
+}
+
+function syncUrlId(id) {
+  const url = new URL(window.location.href);
+  if (id) {
+    url.searchParams.set('id', id);
+  } else {
+    url.searchParams.delete('id');
+  }
+  window.history.replaceState({}, '', url);
+}
+
+function resetHistoryToCurrent() {
+  undoStack.length = 0;
+  redoStack.length = 0;
+  undoStack.push(JSON.stringify(getCanvasData()));
+  updateHistoryButtons();
+}
+
+function finishCanvasLoad() {
+  canvas.renderAll();
+  isHistoryProcessing = false;
+  resetHistoryToCurrent();
+  updatePropertiesPanel();
+  updateContextMenuState();
+}
+
+async function refreshFloormapList() {
+  if (!floormapSelect || initialEventId) return;
+  try {
+    const res = await fetch('/api/floormaps?template=true');
+    if (!res.ok) return;
+    const templates = await res.json();
+
+    floormapSelect.innerHTML = '<option value="">Load template...</option>';
+    templates.forEach((item) => {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.name;
+      if (currentFloormapId && Number(item.id) === Number(currentFloormapId)) {
+        opt.selected = true;
+      }
+      floormapSelect.appendChild(opt);
+    });
+  } catch (err) {
+    console.error('Failed to load floormap list:', err);
+  }
+}
+
+async function loadFloormap(id) {
+  if (!id) return;
+  try {
+    setSaveStatus('Loading...');
+    const res = await fetch(`/api/floormaps/${encodeURIComponent(id)}`);
+    if (!res.ok) {
+      setSaveStatus('Load failed', 'is-error');
+      return;
+    }
+
+    const data = await res.json();
+    const isTemplateIntoEvent = Boolean(initialEventId && data.is_template);
+
+    if (!isTemplateIntoEvent) {
+      currentFloormapId = Number(data.id);
+      currentIsTemplate = Boolean(data.is_template);
+      if (floormapNameInput) {
+        floormapNameInput.value = data.name || 'Untitled Floor Plan';
+      }
+      syncUrlId(data.id);
+    }
+
+    isHistoryProcessing = true;
+    canvas.discardActiveObject();
+    canvas.loadFromJSON(data.canvas_data, () => {
+      resizeCanvas();
+      finishCanvasLoad();
+      setSaveStatus(isTemplateIntoEvent ? 'Template loaded (unsaved)' : 'Saved', isTemplateIntoEvent ? '' : 'is-saved');
+    });
+  } catch (err) {
+    console.error('Failed to load floormap:', err);
+    setSaveStatus('Load failed', 'is-error');
+  }
+}
+
+async function saveFloormap({ saveAsNewTemplate = false } = {}) {
+  const name = floormapNameInput?.value.trim() || 'Untitled Floor Plan';
+  const isCreatingNew = saveAsNewTemplate || !currentFloormapId;
+  const isTemplate = saveAsNewTemplate ? true : currentIsTemplate;
+  const payload = {
+    name,
+    is_template: isTemplate,
+    canvas_data: getCanvasData()
+  };
+
+  if (isCreatingNew && !isTemplate && initialEventId) {
+    payload.event_id = initialEventId;
+  }
+
+  try {
+    setSaveStatus('Saving...');
+    const url = isCreatingNew ? '/api/floormaps' : `/api/floormaps/${encodeURIComponent(currentFloormapId)}`;
+    const res = await fetch(url, {
+      method: isCreatingNew ? 'POST' : 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      setSaveStatus('Save failed', 'is-error');
+      return;
+    }
+
+    const saved = await res.json();
+    if (!saveAsNewTemplate) {
+      currentFloormapId = Number(saved.id);
+      if (floormapNameInput) {
+        floormapNameInput.value = saved.name;
+      }
+      syncUrlId(saved.id);
+    }
+
+    setSaveStatus(saveAsNewTemplate ? 'Template saved' : 'Saved', 'is-saved');
+    await refreshFloormapList();
+  } catch (err) {
+    console.error('Failed to save floormap:', err);
+    setSaveStatus('Save failed', 'is-error');
+  }
+}
+
+function startNewFloormap() {
+  currentFloormapId = null;
+  currentIsTemplate = !initialEventId;
+  if (floormapNameInput) floormapNameInput.value = 'Untitled Floor Plan';
+  if (floormapSelect) floormapSelect.value = '';
+  syncUrlId(null);
+
+  isHistoryProcessing = true;
+  canvas.discardActiveObject();
+  canvas.clear();
+  canvas.setBackgroundColor('#ffffff', () => {
+    finishCanvasLoad();
+    markUnsaved();
+  });
+}
+
+if (initialEventId) {
+  if (floormapSelect) floormapSelect.style.display = 'none';
+  if (btnNew) btnNew.style.display = 'none';
+} else if (btnSaveTemplate) {
+  btnSaveTemplate.style.display = 'none';
+}
+
+if (floormapNameInput) floormapNameInput.addEventListener('input', markUnsaved);
+if (floormapSelect) {
+  floormapSelect.addEventListener('change', () => {
+    if (floormapSelect.value) loadFloormap(floormapSelect.value);
+  });
+}
+if (btnNew) btnNew.addEventListener('click', startNewFloormap);
+if (btnSave) btnSave.addEventListener('click', () => saveFloormap());
+if (btnSaveTemplate) btnSaveTemplate.addEventListener('click', () => saveFloormap({ saveAsNewTemplate: true }));
+
 resizeCanvas();
 saveState();
 updateHistoryButtons();
+isInitializing = false;
+
+refreshFloormapList().then(() => {
+  if (currentFloormapId) {
+    loadFloormap(currentFloormapId);
+  }
+});

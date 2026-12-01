@@ -21,9 +21,19 @@
     </div>
   </header>
 
-  <main class="page">
+  <main class="page" data-event-id="<%= initialEventId || '' %>" data-floormap-id="<%= initialFloormapId || '' %>">
     <div class="page-header">
       <h1>Venue floor plan</h1>
+      <div class="floormap-header-controls">
+        <select id="floormap-select" class="floormap-select" aria-label="Load floor plan or template">
+          <option value="">Load saved...</option>
+        </select>
+        <input id="floormap-name" type="text" class="floormap-name-input" value="Untitled Floor Plan" placeholder="Floor plan name" autocomplete="off">
+        <span id="save-status" class="save-status">Unsaved</span>
+        <button type="button" id="btn-new" class="toolbar-btn" title="Start a blank floor plan">New</button>
+        <button type="button" id="btn-save" class="toolbar-btn toolbar-btn-primary" title="Save (Ctrl+S)">Save</button>
+        <button type="button" id="btn-save-template" class="toolbar-btn" title="Save a reusable template copy">Save as Template</button>
+      </div>
     </div>
 
     <div class="floormap-layout">

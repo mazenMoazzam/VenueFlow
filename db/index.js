@@ -245,19 +245,40 @@ async function setTaskCompleted(taskId, userId, completed) {
   return result.rows[0] || null;
 }
 
+async function resolveUniqueFloormapName(ownerUserId, desiredName, excludeId = null) {
+  const baseName = trimOrNull(desiredName) || "Untitled Floor Plan";
+  const result = await pool.query(
+    `
+      SELECT name
+      FROM floormaps
+      WHERE owner_user_id = $1
+        AND ($2::bigint IS NULL OR id <> $2)
+    `,
+    [ownerUserId, excludeId]
+  );
+
+  const existing = new Set(result.rows.map((row) => row.name.toLowerCase()));
+  if (!existing.has(baseName.toLowerCase())) {
+    return baseName;
+  }
+
+  let suffix = 1;
+  while (existing.has(`${baseName} (${suffix})`.toLowerCase())) {
+    suffix += 1;
+  }
+
+  return `${baseName} (${suffix})`;
+}
+
 async function createFloormap({ ownerUserId, name, isTemplate = false, canvasData }) {
+  const uniqueName = await resolveUniqueFloormapName(ownerUserId, name);
   const result = await pool.query(
     `
       INSERT INTO floormaps (owner_user_id, name, is_template, canvas_data)
       VALUES ($1, $2, $3, $4::jsonb)
       RETURNING *
     `,
-    [
-      ownerUserId,
-      trimOrNull(name) || "Untitled Floor Plan",
-      Boolean(isTemplate),
-      JSON.stringify(canvasData)
-    ]
+    [ownerUserId, uniqueName, Boolean(isTemplate), JSON.stringify(canvasData)]
   );
 
   return result.rows[0];
@@ -304,7 +325,8 @@ async function updateFloormapForUser(floormapId, userId, { name, isTemplate, can
   const params = [floormapId, userId];
 
   if (name !== undefined) {
-    params.push(trimOrNull(name) || "Untitled Floor Plan");
+    const uniqueName = await resolveUniqueFloormapName(userId, name, floormapId);
+    params.push(uniqueName);
     updates.push(`name = $${params.length}`);
   }
 
