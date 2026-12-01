@@ -108,9 +108,17 @@ CREATE TABLE IF NOT EXISTS custom_objects (
   height NUMERIC(8, 2) NOT NULL,
   sides INTEGER,
   ratio_locked BOOLEAN NOT NULL DEFAULT TRUE,
+  cost NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  rotation NUMERIC(6, 2) NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE custom_objects
+  ADD COLUMN IF NOT EXISTS cost NUMERIC(10, 2) NOT NULL DEFAULT 0;
+
+ALTER TABLE custom_objects
+  ADD COLUMN IF NOT EXISTS rotation NUMERIC(6, 2) NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS custom_objects_owner_user_id_idx ON custom_objects(owner_user_id);
 

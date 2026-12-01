@@ -46,7 +46,7 @@ window.addEventListener('resize', resizeCanvas);
 const undoStack = [];
 const redoStack = [];
 const MAX_HISTORY = 50;
-const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset'];
+const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset', 'cost'];
 let isHistoryProcessing = false;
 let isInitializing = true;
 
@@ -518,6 +518,9 @@ const propWidth = document.getElementById('prop-width');
 const propLength = document.getElementById('prop-length');
 const propSides = document.getElementById('prop-sides');
 const sidesGroup = document.getElementById('prop-sides-group');
+const propRotation = document.getElementById('prop-rotation');
+const propCost = document.getElementById('prop-cost');
+const objectsTotalCostEl = document.getElementById('objects-total-cost');
 const propRatioLock = document.getElementById('prop-ratio-lock');
 const ratioGroup = document.getElementById('prop-ratio-group');
 
@@ -740,7 +743,8 @@ if (propShapeType) {
       sides: active.sides || 4,
       name: nextName,
       ratioLocked: active.ratioLocked !== false,
-      angle: active.angle || 0
+      angle: active.angle || 0,
+      cost: Number(active.cost) || 0
     });
 
     const idx = canvas.getObjects().indexOf(active);
@@ -754,7 +758,56 @@ if (propShapeType) {
   });
 }
 
+if (propRotation) {
+  const applyRotation = () => {
+    const active = canvas.getActiveObject();
+    if (!active) return;
+    const raw = parseFloat(propRotation.value);
+    if (isNaN(raw)) return;
+    const normalized = ((raw % 360) + 360) % 360;
+    active.set('angle', normalized);
+    active.setCoords();
+    clampToBounds(active);
+    canvas.requestRenderAll();
+  };
+  propRotation.addEventListener('input', applyRotation);
+  propRotation.addEventListener('change', () => {
+    applyRotation();
+    saveState();
+  });
+}
+
+function updateTotalObjectsCost() {
+  if (!objectsTotalCostEl) return;
+  const total = canvas.getObjects().reduce((sum, obj) => sum + (Number(obj.cost) || 0), 0);
+  objectsTotalCostEl.textContent = `$${total.toFixed(2)}`;
+}
+
+if (propCost) {
+  const applyCost = (finalize) => {
+    const active = canvas.getActiveObject();
+    if (!active) return;
+    let val = parseFloat(propCost.value);
+    if (isNaN(val) || val < 0) {
+      if (finalize) {
+        val = 0;
+        propCost.value = '0';
+      } else {
+        return;
+      }
+    }
+    active.cost = Math.round(val * 100) / 100;
+    updateTotalObjectsCost();
+  };
+  propCost.addEventListener('input', () => applyCost(false));
+  propCost.addEventListener('change', () => {
+    applyCost(true);
+    saveState();
+  });
+}
+
 function updatePropertiesPanel() {
+  updateTotalObjectsCost();
   const active = canvas.getActiveObject();
   if (!noSel || !selProp) return;
 
@@ -796,6 +849,14 @@ function updatePropertiesPanel() {
     propRatioLock.checked = active.ratioLocked !== false;
   }
 
+  if (propRotation && document.activeElement !== propRotation) {
+    propRotation.value = Math.round((((active.angle || 0) % 360) + 360) % 360);
+  }
+
+  if (propCost && document.activeElement !== propCost) {
+    propCost.value = Number(active.cost || 0);
+  }
+
   updatePreview(active);
 }
 
@@ -833,7 +894,8 @@ function createShape(x, y, config = {}) {
   const width = config.width || (shapeType === 'circle' ? 60 : 70);
   const height = config.height || (shapeType === 'circle' ? 60 : 70);
   const ratioLocked = config.ratioLocked !== false;
-  const angle = config.angle || 0;
+  const angle = Number(config.rotation ?? config.angle ?? 0);
+  const cost = Number(config.cost) || 0;
 
   if (shapeType === 'circle') {
     return new fabric.Ellipse({
@@ -850,7 +912,8 @@ function createShape(x, y, config = {}) {
       objectCaching: false,
       name: config.name || 'Circle',
       ratioLocked,
-      lockUniScaling: ratioLocked
+      lockUniScaling: ratioLocked,
+      cost
     });
   }
 
@@ -872,6 +935,7 @@ function createShape(x, y, config = {}) {
     lockUniScaling: ratioLocked,
     name: config.name || 'Polygon',
     sides,
+    cost,
     pathOffset: { x: 0, y: 0 }
   });
 }
@@ -1344,6 +1408,8 @@ function buildObjectCard(item, { fromPresetsTab }) {
       height: Number(item.height),
       sides: item.sides ? Number(item.sides) : 4,
       ratioLocked: item.ratio_locked !== false,
+      cost: Number(item.cost) || 0,
+      rotation: Number(item.rotation) || 0,
       fromPresetsTab
     }));
   }
@@ -1404,7 +1470,9 @@ async function saveSelectedAsPreset() {
     width: Math.round((isPolygon ? active.width : active.rx * 2) * active.scaleX),
     height: Math.round((isPolygon ? active.height : active.ry * 2) * active.scaleY),
     sides: isPolygon ? (active.sides || 4) : null,
-    ratio_locked: active.ratioLocked !== false
+    ratio_locked: active.ratioLocked !== false,
+    cost: Number(active.cost) || 0,
+    rotation: Math.round((((active.angle || 0) % 360) + 360) % 360)
   };
 
   if (currentFloormapId) {

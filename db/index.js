@@ -533,10 +533,14 @@ async function createCustomObject({
   width,
   height,
   sides = null,
-  ratioLocked = true
+  ratioLocked = true,
+  cost = 0,
+  rotation = 0
 }) {
   const normalizedName = trimOrNull(name) || "Object";
   const normalizedSides = shapeType === "polygon" ? Number(sides || 4) : null;
+  const normalizedCost = Number(cost) || 0;
+  const normalizedRotation = Number(rotation) || 0;
 
   const existing = await pool.query(
     `
@@ -549,6 +553,8 @@ async function createCustomObject({
         AND height = $5
         AND sides IS NOT DISTINCT FROM $6
         AND ratio_locked = $7
+        AND cost = $8
+        AND rotation = $9
       LIMIT 1
     `,
     [
@@ -558,7 +564,9 @@ async function createCustomObject({
       Number(width),
       Number(height),
       normalizedSides,
-      Boolean(ratioLocked)
+      Boolean(ratioLocked),
+      normalizedCost,
+      normalizedRotation
     ]
   );
 
@@ -570,8 +578,8 @@ async function createCustomObject({
   const result = await pool.query(
     `
       INSERT INTO custom_objects
-        (owner_user_id, name, shape_type, width, height, sides, ratio_locked)
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
+        (owner_user_id, name, shape_type, width, height, sides, ratio_locked, cost, rotation)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING *
     `,
     [
@@ -581,7 +589,9 @@ async function createCustomObject({
       Number(width),
       Number(height),
       normalizedSides,
-      Boolean(ratioLocked)
+      Boolean(ratioLocked),
+      normalizedCost,
+      normalizedRotation
     ]
   );
 

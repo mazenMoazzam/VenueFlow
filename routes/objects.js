@@ -8,7 +8,7 @@ const {
   unlinkObjectFromFloormap,
   deleteCustomObjectForUser
 } = require("../db");
-const { isMissing, isPositiveInteger } = require("./validation");
+const { isMissing, isPositiveInteger, isNonNegativeNumber } = require("./validation");
 
 const router = express.Router();
 
@@ -55,6 +55,14 @@ router.post("/", async (req, res, next) => {
     errors.push("Floormap ID must be a positive whole number");
   }
 
+  if (!isMissing(input.cost) && !isNonNegativeNumber(input.cost)) {
+    errors.push("Cost must be zero or more");
+  }
+
+  if (!isMissing(input.rotation) && !Number.isFinite(Number(input.rotation))) {
+    errors.push("Rotation must be a valid number");
+  }
+
   if (errors.length > 0) {
     return res.status(400).json({ errors });
   }
@@ -74,7 +82,9 @@ router.post("/", async (req, res, next) => {
       width: input.width,
       height: input.height,
       sides: input.sides,
-      ratioLocked: input.ratio_locked !== false
+      ratioLocked: input.ratio_locked !== false,
+      cost: isMissing(input.cost) ? 0 : input.cost,
+      rotation: isMissing(input.rotation) ? 0 : input.rotation
     });
 
     if (hasFloormapId) {
