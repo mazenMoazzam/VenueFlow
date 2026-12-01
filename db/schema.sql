@@ -98,3 +98,27 @@ WHERE tasks.event_id = events.id AND tasks.assigned_to_user_id IS NULL;
 CREATE INDEX IF NOT EXISTS tasks_event_id_idx ON tasks(event_id);
 CREATE INDEX IF NOT EXISTS tasks_due_date_idx ON tasks(due_date);
 CREATE INDEX IF NOT EXISTS tasks_assigned_to_user_id_idx ON tasks(assigned_to_user_id);
+
+CREATE TABLE IF NOT EXISTS custom_objects (
+  id BIGSERIAL PRIMARY KEY,
+  owner_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT 'Object',
+  shape_type TEXT NOT NULL CHECK (shape_type IN ('polygon', 'circle')),
+  width NUMERIC(8, 2) NOT NULL,
+  height NUMERIC(8, 2) NOT NULL,
+  sides INTEGER,
+  ratio_locked BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS custom_objects_owner_user_id_idx ON custom_objects(owner_user_id);
+
+CREATE TABLE IF NOT EXISTS floormap_objects (
+  floormap_id BIGINT NOT NULL REFERENCES floormaps(id) ON DELETE CASCADE,
+  object_id BIGINT NOT NULL REFERENCES custom_objects(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (floormap_id, object_id)
+);
+
+CREATE INDEX IF NOT EXISTS floormap_objects_object_id_idx ON floormap_objects(object_id);
