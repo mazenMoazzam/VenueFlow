@@ -26,32 +26,48 @@ function startSession(req, userId) {
   });
 }
 
+function renderRegister(res, { status = 200, error = null, email = "", displayName = "" } = {}) {
+  res.status(status).render("register", {
+    error,
+    email: typeof email === "string" ? email : "",
+    displayName: typeof displayName === "string" ? displayName : "",
+    minPasswordLength: MIN_PASSWORD_LENGTH
+  });
+}
+
+router.get("/register", (req, res) => {
+  if (req.session.userId) {
+    return res.redirect("/");
+  }
+  renderRegister(res);
+});
+
 router.post("/register", async (req, res) => {
   const { email, displayName, password } = req.body;
 
-  if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim())) {
-    return res.status(400).json({ error: "A valid email is required" });
-  }
+  const showError = (status, error) => renderRegister(res, { status, error, email, displayName });
+
   if (typeof displayName !== "string" || displayName.trim() === "") {
-    return res.status(400).json({ error: "A display name is required" });
+    return showError(400, "Name is required");
+  }
+  if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim())) {
+    return showError(400, "Enter a valid email address");
   }
   if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-    return res
-      .status(400)
-      .json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
+    return showError(400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
   }
 
   try {
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     const user = await createUser({ email, displayName, passwordHash });
     await startSession(req, user.id);
-    res.status(201).json({ user });
+    res.redirect("/");
   } catch (error) {
     if (error.code === UNIQUE_VIOLATION) {
-      return res.status(409).json({ error: "An account with that email already exists" });
+      return showError(409, "An account with that email already exists");
     }
     console.error("Failed to register user", error);
-    res.status(500).json({ error: "Something went wrong" });
+    showError(500, "Something went wrong. Please try again.");
   }
 });
 
