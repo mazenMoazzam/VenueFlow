@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { Pool, types } = require("pg");
@@ -243,6 +244,89 @@ async function removeEventMember(eventId, ownerUserId, memberUserId) {
   );
 
   return result.rowCount > 0;
+}
+
+async function createEventInvitation({ eventId, invitedByUserId, email, name }) {
+  if (!(await canAccessEvent(eventId, invitedByUserId))) {
+    return null;
+  }
+
+  const result = await pool.query(
+    `
+      INSERT INTO event_invitations (event_id, email, name, token, invited_by_user_id)
+      VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (event_id, email) DO NOTHING
+      RETURNING id, event_id, email, name, status, token, created_at
+    `,
+    [
+      eventId,
+      email.trim().toLowerCase(),
+      trimOrNull(name),
+      crypto.randomBytes(32).toString("hex"),
+      invitedByUserId
+    ]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function listEventInvitations(eventId, userId) {
+  if (!(await canAccessEvent(eventId, userId))) {
+    return null;
+  }
+
+  const result = await pool.query(
+    `
+      SELECT id, email, name, status, responded_at, created_at
+      FROM event_invitations
+      WHERE event_id = $1
+      ORDER BY created_at, id
+    `,
+    [eventId]
+  );
+
+  return result.rows;
+}
+
+async function findInvitationByToken(token) {
+  const result = await pool.query(
+    `
+      SELECT event_invitations.id,
+             event_invitations.email,
+             event_invitations.name,
+             event_invitations.status,
+             events.id AS event_id,
+             events.name AS event_name,
+             events.starts_at,
+             events.location
+      FROM event_invitations
+      JOIN events ON events.id = event_invitations.event_id
+      WHERE event_invitations.token = $1
+    `,
+    [token]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function respondToInvitation(token, status) {
+  if (status !== "accepted" && status !== "declined") {
+    return null;
+  }
+
+  const result = await pool.query(
+    `
+      UPDATE event_invitations
+      SET status = $2,
+          responded_at = NOW(),
+          updated_at = NOW()
+      WHERE token = $1
+      RETURNING id, email, name, status, responded_at, event_id
+    `,
+    [token, status]
+  );
+
+  return result.rows[0] || null;
 }
 
 async function findEventForUser(eventId, userId) {
@@ -940,6 +1024,10 @@ module.exports = {
   listEventMembers,
   addEventMember,
   removeEventMember,
+  createEventInvitation,
+  listEventInvitations,
+  findInvitationByToken,
+  respondToInvitation,
   findEventForUser,
   findAccessibleEvent,
   updateEventForUser,

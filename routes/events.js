@@ -10,6 +10,8 @@ const {
   listEventMembers,
   addEventMember,
   removeEventMember,
+  createEventInvitation,
+  listEventInvitations,
   findUserByEmail
 } = require("../db");
 const {
@@ -22,6 +24,7 @@ const {
 
 const router = express.Router();
 const EVENT_STATUSES = new Set(["planning", "completed", "cancelled"]);
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 router.get("/:id/members", async (req, res, next) => {
   if (!isPositiveInteger(req.params.id)) {
@@ -80,6 +83,57 @@ router.delete("/:id/members/:memberId", async (req, res, next) => {
       return res.status(404).json({ errors: ["Teammate not found"] });
     }
     res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/:id/invitations", async (req, res, next) => {
+  if (!isPositiveInteger(req.params.id)) {
+    return res.status(404).json({ errors: ["Event not found"] });
+  }
+
+  try {
+    const invitations = await listEventInvitations(req.params.id, req.user.id);
+    if (!invitations) {
+      return res.status(404).json({ errors: ["Event not found"] });
+    }
+    res.json(invitations);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/:id/invitations", async (req, res, next) => {
+  if (!isPositiveInteger(req.params.id)) {
+    return res.status(404).json({ errors: ["Event not found"] });
+  }
+
+  const email = req.body?.email;
+  const name = req.body?.name;
+  if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim())) {
+    return res.status(400).json({ errors: ["Enter a valid email address"] });
+  }
+  if (!isMissing(name) && typeof name !== "string") {
+    return res.status(400).json({ errors: ["Name must be text"] });
+  }
+
+  try {
+    if (!(await canAccessEvent(req.params.id, req.user.id))) {
+      return res.status(404).json({ errors: ["Event not found"] });
+    }
+
+    const invitation = await createEventInvitation({
+      eventId: req.params.id,
+      invitedByUserId: req.user.id,
+      email,
+      name
+    });
+    if (!invitation) {
+      return res.status(409).json({ errors: ["That email is already invited to this event"] });
+    }
+
+    res.status(201).json(invitation);
   } catch (error) {
     next(error);
   }

@@ -73,6 +73,23 @@ CREATE TABLE IF NOT EXISTS event_members (
 
 CREATE INDEX IF NOT EXISTS event_members_user_id_idx ON event_members(user_id);
 
+CREATE TABLE IF NOT EXISTS event_invitations (
+  id BIGSERIAL PRIMARY KEY,
+  event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  name TEXT,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'accepted', 'declined')),
+  token TEXT NOT NULL UNIQUE,
+  invited_by_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  responded_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (event_id, email)
+);
+
+CREATE INDEX IF NOT EXISTS event_invitations_event_id_idx ON event_invitations(event_id);
+
 CREATE TABLE IF NOT EXISTS tasks (
   id BIGSERIAL PRIMARY KEY,
   event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
