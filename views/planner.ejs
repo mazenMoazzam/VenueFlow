@@ -140,10 +140,21 @@
         <label class="form-field"><span>Due date <em>(optional)</em></span><input name="due_date" type="date" /></label>
         <label class="task-edit-completed"><input name="completed" type="checkbox" /> Completed</label>
         <div class="form-actions">
+          <button class="button button-danger" id="show-task-delete" type="button">Delete task</button>
+          <span class="task-edit-action-spacer"></span>
           <button class="button button-secondary" id="cancel-task-edit" type="button">Cancel</button>
           <button class="button button-primary" type="submit">Save changes</button>
         </div>
       </form>
+      <section class="task-delete-confirm" id="task-delete-confirm" hidden>
+        <h3>Delete this task?</h3>
+        <p id="task-delete-description">This will permanently remove the task.</p>
+        <ul class="form-errors" id="task-delete-errors" role="alert" hidden></ul>
+        <div class="form-actions">
+          <button class="button button-secondary" id="keep-task" type="button">Keep task</button>
+          <button class="button button-danger" id="confirm-task-delete" type="button">Delete task</button>
+        </div>
+      </section>
     </dialog>
 
     <dialog class="event-dialog" id="create-event-dialog" aria-labelledby="create-event-title">

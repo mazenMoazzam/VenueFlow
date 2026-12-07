@@ -174,6 +174,11 @@ export async function createTaskPanel(container) {
   const editDue = editForm.elements.namedItem("due_date");
   const editCompleted = editForm.elements.namedItem("completed");
   const editSubmit = editForm.querySelector('[type="submit"]');
+  const editDialogTitle = document.getElementById("task-edit-title");
+  const deleteConfirm = document.getElementById("task-delete-confirm");
+  const deleteDescription = document.getElementById("task-delete-description");
+  const deleteErrors = document.getElementById("task-delete-errors");
+  const confirmDeleteButton = document.getElementById("confirm-task-delete");
   let activeTab = "all";
   let events = [];
   const initialTaskData = container.querySelector("#initial-task-data");
@@ -279,7 +284,11 @@ export async function createTaskPanel(container) {
   function openEditTask(task, trigger) {
     editingTask = task;
     editTrigger = trigger;
+    editDialogTitle.textContent = "Edit task";
+    editForm.hidden = false;
+    deleteConfirm.hidden = true;
     clearErrors(editErrors);
+    clearErrors(deleteErrors);
     editForm.reset();
     editTitle.value = task.title;
     const eventOptions = makeEventSelect(events);
@@ -331,6 +340,39 @@ export async function createTaskPanel(container) {
   });
   document.getElementById("close-task-edit").addEventListener("click", closeEditTask);
   document.getElementById("cancel-task-edit").addEventListener("click", closeEditTask);
+  document.getElementById("show-task-delete").addEventListener("click", () => {
+    if (!editingTask) return;
+    editDialogTitle.textContent = "Delete task";
+    deleteDescription.textContent = `Delete “${editingTask.title}”? This cannot be undone.`;
+    clearErrors(deleteErrors);
+    editForm.hidden = true;
+    deleteConfirm.hidden = false;
+    document.getElementById("keep-task").focus();
+  });
+  document.getElementById("keep-task").addEventListener("click", () => {
+    editDialogTitle.textContent = "Edit task";
+    deleteConfirm.hidden = true;
+    editForm.hidden = false;
+    document.getElementById("show-task-delete").focus();
+  });
+  confirmDeleteButton.addEventListener("click", async () => {
+    if (!editingTask) return;
+    confirmDeleteButton.disabled = true;
+    clearErrors(deleteErrors);
+    try {
+      await requestJson(`/api/tasks/${editingTask.id}`, { method: "DELETE" });
+      closeEditTask();
+      try {
+        await refreshTasks();
+      } catch {
+        window.location.reload();
+      }
+    } catch (error) {
+      showErrors(deleteErrors, error.message.split("\n"));
+    } finally {
+      confirmDeleteButton.disabled = false;
+    }
+  });
   editDialog.addEventListener("click", (event) => {
     if (event.target === editDialog) closeEditTask();
   });
