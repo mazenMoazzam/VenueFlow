@@ -9,6 +9,7 @@ if (detailsDialog) {
   const sharedNote = document.getElementById("event-details-shared");
   const editButton = document.getElementById("edit-event-from-details");
   const deleteButton = document.getElementById("delete-event");
+  const eventPageLink = document.getElementById("open-event-page");
   const budgetLink = document.getElementById("open-event-budget");
   const notesLink = document.getElementById("open-event-notes");
   const mapButton = document.getElementById("event-location-map");
@@ -365,6 +366,7 @@ if (detailsDialog) {
       sharedNote.textContent = `Shared with you by ${event.owner_name}. You can edit the details; only the owner can delete this event.`;
       sharedNote.hidden = event.is_owner;
       deleteButton.hidden = !event.is_owner;
+      eventPageLink.href = `/events/${encodeURIComponent(event.id)}`;
       budgetLink.href = `/events/${encodeURIComponent(event.id)}/budget`;
       notesLink.href = `/events/${encodeURIComponent(event.id)}/notes`;
       detailsMessage.hidden = true;

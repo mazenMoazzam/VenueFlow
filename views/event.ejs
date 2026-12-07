@@ -1,0 +1,138 @@
+<%
+  const statusLabel = (value) => value ? value.charAt(0).toUpperCase() + value.slice(1) : "—";
+  const budgetLabel = event.budget === null
+    ? "—"
+    : new Intl.NumberFormat("en-US", { style: "currency", currency: event.currency || "USD" }).format(Number(event.budget));
+  const completedTasks = tasks.filter((task) => task.completed_at).length;
+  const rsvpCount = (status) => invitations.filter((invitation) => invitation.status === status).length;
+  const rsvpLabels = { accepted: "Going", pending: "Pending", declined: "Declined" };
+  const mapsUrl = event.location
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`
+    : null;
+%>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title><%= event.name %> · VenueFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/forms.css" />
+    <link rel="stylesheet" href="/tasks.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark">✳</span> Venueflow</a>
+
+      <div class="topbar-user">
+        <span class="topbar-user-name"><%= user.display_name %></span>
+        <form method="POST" action="/logout">
+          <button class="button-secondary" type="submit">Log out</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="page event-page">
+      <a class="event-back" href="/">← Back to event planner</a>
+
+      <div class="event-page-header">
+        <div>
+          <h1><%= event.name %></h1>
+          <p class="event-page-subtitle">
+            <%= statusLabel(event.status) %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %>
+          </p>
+        </div>
+        <nav class="event-page-actions" aria-label="Event tools">
+          <a class="button button-secondary" href="/floormap?eventId=<%= event.id %>">Floor plan</a>
+          <a class="button button-secondary" href="/events/<%= event.id %>/budget">Budget</a>
+          <a class="button button-secondary" href="/events/<%= event.id %>/notes">Notes</a>
+          <a class="button button-primary" href="/?edit=<%= event.id %>">Edit event</a>
+        </nav>
+      </div>
+
+      <div class="event-page-layout">
+        <div class="event-page-main">
+          <section class="panel" aria-labelledby="event-details-heading">
+            <h2 class="panel-title" id="event-details-heading">Details</h2>
+            <p class="event-description"><%= event.description || "No description provided." %></p>
+            <dl class="event-fields">
+              <div><dt>Starts</dt><dd><time datetime="<%= event.starts_at.toISOString() %>"><%= event.starts_at.toISOString() %></time></dd></div>
+              <div><dt>Ends</dt><dd><% if (event.ends_at) { %><time datetime="<%= event.ends_at.toISOString() %>"><%= event.ends_at.toISOString() %></time><% } else { %>—<% } %></dd></div>
+              <div><dt>Location</dt><dd><%= event.location || "—" %></dd></div>
+              <div><dt>Expected attendees</dt><dd><%= event.expected_attendees === null ? "—" : Number(event.expected_attendees).toLocaleString("en-US") %></dd></div>
+              <div><dt>Budget</dt><dd><%= budgetLabel %></dd></div>
+            </dl>
+            <% if (event.location) { %>
+              <a class="event-location-map event-page-map" id="event-page-map" href="<%= mapsUrl %>" target="_blank" rel="noopener" aria-label="Open <%= event.location %> in Google Maps">
+                <span class="event-map-status" id="event-page-map-status">Loading map…</span>
+                <img src="/api/places/map?size=small&location=<%= encodeURIComponent(event.location) %>" alt="Map of <%= event.location %>" />
+              </a>
+            <% } %>
+          </section>
+
+          <section class="panel event-page-tasks" aria-labelledby="event-tasks-heading">
+            <div class="event-page-section-header">
+              <h2 class="panel-title" id="event-tasks-heading">Tasks</h2>
+              <span class="event-page-count"><%= completedTasks %> of <%= tasks.length %> done</span>
+            </div>
+            <% if (tasks.length) { %>
+              <ul class="task-list">
+                <% tasks.forEach((task) => { %>
+                  <li class="task-item event-page-task<% if (task.completed_at) { %> is-complete<% } %>" data-due-date="<%= task.due_date || "" %>" data-completed="<%= Boolean(task.completed_at) %>">
+                    <span class="task-item-content">
+                      <span class="task-title"><%= task.title %></span>
+                      <span class="task-item-meta">
+                        <span class="task-due-date"><%= task.due_date || "No due date" %></span>
+                      </span>
+                    </span>
+                    <span class="event-page-assignee"><%= task.assignee_name || "Unassigned" %></span>
+                  </li>
+                <% }) %>
+              </ul>
+            <% } else { %>
+              <p class="panel-empty">No tasks for this event yet.</p>
+            <% } %>
+            <a class="event-page-link" href="/">Manage tasks in the planner →</a>
+          </section>
+        </div>
+
+        <aside class="event-page-side">
+          <section class="panel" aria-labelledby="event-team-heading">
+            <h2 class="panel-title" id="event-team-heading">Team</h2>
+            <ul class="event-page-people">
+              <% members.forEach((member) => { %>
+                <li>
+                  <strong><%= member.display_name %></strong>
+                  <span><%= member.is_owner ? "Owner" : member.email %></span>
+                </li>
+              <% }) %>
+            </ul>
+          </section>
+
+          <section class="panel" aria-labelledby="event-guests-heading">
+            <h2 class="panel-title" id="event-guests-heading">Guests</h2>
+            <% if (invitations.length) { %>
+              <dl class="event-page-rsvp">
+                <% Object.entries(rsvpLabels).forEach(([status, label]) => { %>
+                  <div><dt><%= label %></dt><dd><%= rsvpCount(status) %></dd></div>
+                <% }) %>
+              </dl>
+              <ul class="event-page-people">
+                <% invitations.forEach((invitation) => { %>
+                  <li>
+                    <strong><%= invitation.name || invitation.email %></strong>
+                    <span class="event-page-rsvp-status is-<%= invitation.status %>"><%= rsvpLabels[invitation.status] %></span>
+                  </li>
+                <% }) %>
+              </ul>
+            <% } else { %>
+              <p class="panel-empty">No guests invited yet.</p>
+            <% } %>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <script type="module" src="/event-page.js"></script>
+  </body>
+</html>
