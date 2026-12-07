@@ -840,7 +840,7 @@ async function deleteCustomObjectForUser(objectId, userId) {
   return result.rowCount > 0;
 }
 
-// Owners and teammates of an event can both manage its budget.
+// Owners and teammates of an event can both manage its budget and notes.
 function budgetAccessCondition(eventColumn, userParam) {
   return `EXISTS (
     SELECT 1 FROM events
@@ -866,7 +866,7 @@ async function ensureDefaultBudgetScenario(eventId, userId) {
 async function listBudgetScenarios(eventId) {
   const result = await pool.query(
     `
-      SELECT id, event_id, name, created_at
+      SELECT id, event_id, name, worst_attendance, expected_attendance, best_attendance, created_at
       FROM budget_scenarios
       WHERE event_id = $1
       ORDER BY id
@@ -898,11 +898,14 @@ async function createBudgetScenario({ eventId, name, userId, copyFromScenarioId 
     await client.query("BEGIN");
     const created = await client.query(
       `
-        INSERT INTO budget_scenarios (event_id, name, created_by_user_id)
-        VALUES ($1, $2, $3)
-        RETURNING id, event_id, name, created_at
+        INSERT INTO budget_scenarios
+          (event_id, name, created_by_user_id, worst_attendance, expected_attendance, best_attendance)
+        SELECT $1, $2, $3, source.worst_attendance, source.expected_attendance, source.best_attendance
+        FROM (SELECT 1) AS placeholder
+        LEFT JOIN budget_scenarios AS source ON source.id = $4 AND source.event_id = $1
+        RETURNING id, event_id, name, worst_attendance, expected_attendance, best_attendance, created_at
       `,
-      [eventId, name.trim(), userId]
+      [eventId, name.trim(), userId, copyFromScenarioId || null]
     );
     const scenario = created.rows[0];
 
@@ -910,8 +913,8 @@ async function createBudgetScenario({ eventId, name, userId, copyFromScenarioId 
       await client.query(
         `
           INSERT INTO budget_items
-            (scenario_id, kind, category, description, projected_amount, actual_amount, item_date, created_by_user_id)
-          SELECT $1, kind, category, description, projected_amount, actual_amount, item_date, $4
+            (scenario_id, kind, category, description, projected_amount, actual_amount, item_date, per_person, created_by_user_id)
+          SELECT $1, kind, category, description, projected_amount, actual_amount, item_date, per_person, $4
           FROM budget_items
           JOIN budget_scenarios ON budget_scenarios.id = budget_items.scenario_id
           WHERE budget_items.scenario_id = $2 AND budget_scenarios.event_id = $3
@@ -949,9 +952,23 @@ async function renameBudgetScenario(scenarioId, name) {
       UPDATE budget_scenarios
       SET name = $2, updated_at = NOW()
       WHERE id = $1
-      RETURNING id, event_id, name, created_at
+      RETURNING id, event_id, name, worst_attendance, expected_attendance, best_attendance, created_at
     `,
     [scenarioId, name.trim()]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function updateBudgetScenarioAttendance(scenarioId, { worst, expected, best }) {
+  const result = await pool.query(
+    `
+      UPDATE budget_scenarios
+      SET worst_attendance = $2, expected_attendance = $3, best_attendance = $4, updated_at = NOW()
+      WHERE id = $1
+      RETURNING id, event_id, name, worst_attendance, expected_attendance, best_attendance, created_at
+    `,
+    [scenarioId, numberOrNull(worst), numberOrNull(expected), numberOrNull(best)]
   );
 
   return result.rows[0] || null;
@@ -976,8 +993,8 @@ async function createBudgetItem(scenarioId, input, userId) {
   const result = await pool.query(
     `
       INSERT INTO budget_items
-        (scenario_id, kind, category, description, projected_amount, actual_amount, item_date, created_by_user_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        (scenario_id, kind, category, description, projected_amount, actual_amount, item_date, per_person, created_by_user_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING *
     `,
     [
@@ -988,6 +1005,7 @@ async function createBudgetItem(scenarioId, input, userId) {
       numberOrNull(input.projected_amount) ?? 0,
       numberOrNull(input.actual_amount),
       input.item_date || null,
+      input.per_person === true,
       userId
     ]
   );
@@ -1005,6 +1023,7 @@ async function updateBudgetItemForUser(itemId, userId, input) {
           projected_amount = $6,
           actual_amount = $7,
           item_date = $8,
+          per_person = $9,
           updated_at = NOW()
       FROM budget_scenarios
       WHERE budget_items.id = $1
@@ -1020,7 +1039,8 @@ async function updateBudgetItemForUser(itemId, userId, input) {
       trimOrNull(input.description),
       numberOrNull(input.projected_amount) ?? 0,
       numberOrNull(input.actual_amount),
-      input.item_date || null
+      input.item_date || null,
+      input.per_person === true
     ]
   );
 
@@ -1040,6 +1060,85 @@ async function deleteBudgetItemForUser(itemId, userId) {
     [itemId, userId]
   );
 
+  return result.rowCount > 0;
+}
+
+const NOTE_COLUMNS = `
+  event_notes.*,
+  author.display_name AS author_name,
+  editor.display_name AS editor_name
+`;
+
+async function listEventNotes(eventId) {
+  const result = await pool.query(
+    `
+      SELECT ${NOTE_COLUMNS}
+      FROM event_notes
+      LEFT JOIN users AS author ON author.id = event_notes.created_by_user_id
+      LEFT JOIN users AS editor ON editor.id = event_notes.updated_by_user_id
+      WHERE event_notes.event_id = $1
+      ORDER BY event_notes.updated_at DESC, event_notes.id DESC
+    `,
+    [eventId]
+  );
+
+  return result.rows;
+}
+
+async function findEventNoteForUser(noteId, userId) {
+  const result = await pool.query(
+    `
+      SELECT event_notes.*, (events.owner_user_id = $2) AS is_event_owner
+      FROM event_notes
+      JOIN events ON events.id = event_notes.event_id
+      WHERE event_notes.id = $1 AND ${budgetAccessCondition("event_notes.event_id", "$2")}
+    `,
+    [noteId, userId]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function createEventNote(eventId, input, userId) {
+  const result = await pool.query(
+    `
+      WITH created AS (
+        INSERT INTO event_notes (event_id, category, title, body, created_by_user_id, updated_by_user_id)
+        VALUES ($1, $2, $3, $4, $5, $5)
+        RETURNING *
+      )
+      SELECT created.*, author.display_name AS author_name, author.display_name AS editor_name
+      FROM created
+      LEFT JOIN users AS author ON author.id = created.created_by_user_id
+    `,
+    [eventId, input.category, input.title.trim(), (input.body || "").trim(), userId]
+  );
+
+  return result.rows[0];
+}
+
+async function updateEventNote(noteId, input, userId) {
+  const result = await pool.query(
+    `
+      WITH updated AS (
+        UPDATE event_notes
+        SET category = $2, title = $3, body = $4, updated_by_user_id = $5, updated_at = NOW()
+        WHERE id = $1
+        RETURNING *
+      )
+      SELECT updated.*, author.display_name AS author_name, editor.display_name AS editor_name
+      FROM updated
+      LEFT JOIN users AS author ON author.id = updated.created_by_user_id
+      LEFT JOIN users AS editor ON editor.id = updated.updated_by_user_id
+    `,
+    [noteId, input.category, input.title.trim(), (input.body || "").trim(), userId]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function deleteEventNote(noteId) {
+  const result = await pool.query("DELETE FROM event_notes WHERE id = $1 RETURNING id", [noteId]);
   return result.rowCount > 0;
 }
 
@@ -1088,8 +1187,14 @@ module.exports = {
   createBudgetScenario,
   findBudgetScenarioForUser,
   renameBudgetScenario,
+  updateBudgetScenarioAttendance,
   deleteBudgetScenario,
   createBudgetItem,
   updateBudgetItemForUser,
-  deleteBudgetItemForUser
+  deleteBudgetItemForUser,
+  listEventNotes,
+  findEventNoteForUser,
+  createEventNote,
+  updateEventNote,
+  deleteEventNote
 };

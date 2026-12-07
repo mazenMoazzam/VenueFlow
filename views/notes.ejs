@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Notes · <%= event.name %> · VenueFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/forms.css" />
+    <link rel="stylesheet" href="/notes.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark">✳</span> Venueflow</a>
+
+      <div class="topbar-user">
+        <span class="topbar-user-name"><%= user.display_name %></span>
+        <form method="POST" action="/logout">
+          <button class="button-secondary" type="submit">Log out</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="page notes-page" id="notes-page" data-event-id="<%= event.id %>">
+      <a class="event-back" href="/">← Back to event planner</a>
+
+      <div class="notes-header">
+        <h1>Notes</h1>
+        <p class="notes-event-name">
+          <%= event.name %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %>
+          · <a href="/events/<%= event.id %>/budget">Budget</a>
+        </p>
+      </div>
+
+      <p class="notes-message" id="notes-message" role="status">Loading notes…</p>
+
+      <div class="notes-layout" id="notes-layout" hidden>
+        <section class="panel notes-form-panel" aria-labelledby="note-form-title">
+          <h2 class="panel-title" id="note-form-title">Add a note</h2>
+          <form class="note-form" id="note-form" novalidate>
+            <ul class="form-errors" id="note-errors" role="alert" hidden></ul>
+            <label class="form-field">
+              <span>Title</span>
+              <input name="title" maxlength="120" placeholder="e.g. Picked the caterer" required />
+            </label>
+            <label class="form-field">
+              <span>Category</span>
+              <select name="category">
+                <option value="decision">Decision</option>
+                <option value="staff">Staff</option>
+                <option value="food">Food</option>
+                <option value="venue">Venue</option>
+                <option value="vendor">Vendor</option>
+                <option value="general" selected>General</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Details <em>(optional)</em></span>
+              <textarea name="body" rows="8" maxlength="5000" placeholder="- Going with Rosa's Kitchen&#10;- $40 per person, vegetarian option included&#10;- Deposit due Dec 15"></textarea>
+            </label>
+            <p class="note-form-hint">Start a line with <strong>-</strong> to make a bullet point.</p>
+            <div class="note-form-actions">
+              <button class="button button-secondary" id="cancel-note-edit" type="button" hidden>Cancel</button>
+              <button class="button button-primary" id="save-note" type="submit">Add note</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="notes-list-section" aria-label="Notes for this event">
+          <div class="notes-filters" id="notes-filters" role="group" aria-label="Filter by category"></div>
+          <div class="notes-list" id="notes-list"></div>
+        </section>
+      </div>
+    </main>
+
+    <script type="module" src="/notes.js"></script>
+  </body>
+</html>

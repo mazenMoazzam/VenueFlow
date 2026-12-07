@@ -23,6 +23,8 @@
   color: var(--color-muted);
 }
 
+.budget-event-name a { color: var(--color-accent); }
+
 .budget-scenario-controls {
   display: flex;
   flex-wrap: wrap;
@@ -337,6 +339,58 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.budget-per-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.budget-per-person input { margin: 0; accent-color: var(--color-accent); }
+.budget-per-person em { color: var(--color-muted); font-style: normal; font-weight: 400; }
+
+.budget-per-person-detail,
+.budget-compare-people {
+  display: block;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.budget-attendance-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+
+.budget-attendance-form .form-field { gap: 4px; font-size: 12px; }
+.budget-attendance-form .form-errors { grid-column: 1 / -1; }
+.budget-attendance-form [hidden] { display: none; }
+.budget-attendance-form .button { padding: 8px 12px; }
+.budget-attendance-form .button:disabled { opacity: 0.6; cursor: wait; }
+
+.budget-attendance-label {
+  margin: 14px 0 4px;
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.budget-attendance-slider {
+  width: 100%;
+  accent-color: var(--color-accent);
+}
+
+.budget-attendance-result {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 1100px) {

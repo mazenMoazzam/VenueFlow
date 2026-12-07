@@ -23,11 +23,19 @@ const scenarioDialog = document.getElementById("scenario-dialog");
 const scenarioForm = document.getElementById("scenario-form");
 const scenarioErrors = document.getElementById("scenario-errors");
 const scenarioCopyField = document.getElementById("scenario-copy-field");
+const projectedLabel = document.getElementById("projected-label");
+const actualLabel = document.getElementById("actual-label");
+const categoryOptions = document.getElementById("budget-category-options");
+const attendanceForm = document.getElementById("budget-attendance-form");
+const attendanceErrors = document.getElementById("budget-attendance-errors");
+const attendanceHost = document.getElementById("budget-attendance");
+const people = new Intl.NumberFormat("en-US");
 
 let budget = { event: null, scenarios: [], items: [] };
 let currentScenarioId = null;
 let editingItemId = null;
 let scenarioDialogMode = "create";
+let sliderValue = null;
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
@@ -61,10 +69,28 @@ function itemsFor(scenarioId) {
   return budget.items.filter((item) => Number(item.scenario_id) === Number(scenarioId));
 }
 
-function totalsFor(items) {
+function scenarioById(scenarioId) {
+  return budget.scenarios.find((scenario) => Number(scenario.id) === Number(scenarioId));
+}
+
+// Worst and best default to 25% either side of expected when they haven't been set.
+function attendanceFor(scenario) {
+  const expected = amount(scenario?.expected_attendance) ?? amount(budget.event.expected_attendees);
+  const worst = amount(scenario?.worst_attendance) ?? (expected === null ? null : Math.round(expected * 0.75));
+  const best = amount(scenario?.best_attendance) ?? (expected === null ? null : Math.round(expected * 1.25));
+  return { worst, expected, best };
+}
+
+// Per-person items store the price per attendee; everything else is a flat total.
+function projectedTotal(item, headcount) {
+  const projected = amount(item.projected_amount) || 0;
+  return item.per_person ? projected * (headcount || 0) : projected;
+}
+
+function totalsFor(items, headcount) {
   const totals = { projectedRevenue: 0, projectedExpenses: 0, actualRevenue: 0, actualExpenses: 0, hasActuals: false };
   for (const item of items) {
-    const projected = amount(item.projected_amount) || 0;
+    const projected = projectedTotal(item, headcount);
     const actual = amount(item.actual_amount);
     if (item.kind === "revenue") {
       totals.projectedRevenue += projected;
@@ -108,7 +134,7 @@ function summaryCard(label, value, detail, tone = "") {
   return card;
 }
 
-function renderSummary(totals) {
+function renderSummary(totals, headcount) {
   const cards = [
     summaryCard("Projected revenue", money.format(totals.projectedRevenue),
       totals.hasActuals ? `${money.format(totals.actualRevenue)} actual` : "No actuals yet"),
@@ -126,10 +152,14 @@ function renderSummary(totals) {
       remaining >= 0 ? "" : "is-negative"));
   }
 
+  if (headcount !== null) {
+    cards.push(summaryCard("Expected attendance", people.format(headcount), "Used for per-person items"));
+  }
+
   summary.replaceChildren(...cards);
 }
 
-function renderItems(items) {
+function renderItems(items, headcount) {
   if (items.length === 0) {
     const row = createElement("tr");
     const cell = createElement("td", "budget-empty", "No line items yet. Add an expense or revenue above.");
@@ -152,13 +182,13 @@ function renderItems(items) {
     headingRow.append(headingCell);
     rows.push(headingRow);
 
-    for (const item of group) rows.push(itemRow(item));
+    for (const item of group) rows.push(itemRow(item, headcount));
   }
   itemsBody.replaceChildren(...rows);
 }
 
-function itemRow(item) {
-  const projected = amount(item.projected_amount) || 0;
+function itemRow(item, headcount) {
+  const projected = projectedTotal(item, headcount);
   const actual = amount(item.actual_amount);
   const row = createElement("tr");
   if (Number(item.id) === editingItemId) row.classList.add("is-editing");
@@ -166,7 +196,12 @@ function itemRow(item) {
   row.append(createElement("td", null, formatDate(item.item_date)));
   row.append(createElement("td", null, item.category));
   row.append(createElement("td", "budget-description", item.description || "—"));
-  row.append(createElement("td", "is-number", money.format(projected)));
+  const projectedCell = createElement("td", "is-number", money.format(projected));
+  if (item.per_person) {
+    projectedCell.append(createElement("span", "budget-per-person-detail",
+      `${money.format(amount(item.projected_amount) || 0)} × ${people.format(headcount || 0)}`));
+  }
+  row.append(projectedCell);
   row.append(createElement("td", "is-number", actual === null ? "—" : money.format(actual)));
 
   // Positive difference is good news: under budget for expenses, over target for revenue.
@@ -188,7 +223,7 @@ function itemRow(item) {
   return row;
 }
 
-function renderCategories(items) {
+function renderCategories(items, headcount) {
   if (items.length === 0) {
     categoriesHost.replaceChildren(createElement("p", "panel-empty", "Categories show up once you add items."));
     return;
@@ -198,7 +233,7 @@ function renderCategories(items) {
   for (const item of items) {
     const key = `${item.kind}:${item.category}`;
     const entry = groups.get(key) || { kind: item.kind, category: item.category, projected: 0, actual: 0, hasActual: false };
-    entry.projected += amount(item.projected_amount) || 0;
+    entry.projected += projectedTotal(item, headcount);
     const actual = amount(item.actual_amount);
     if (actual !== null) {
       entry.actual += actual;
@@ -241,10 +276,10 @@ function svgElement(tag, attributes) {
   return element;
 }
 
-function runningTotals(items, field) {
+function runningTotals(items, valueOf) {
   const byDate = new Map();
   for (const item of items) {
-    const value = amount(item[field]);
+    const value = valueOf(item);
     if (!item.item_date || value === null) continue;
     const dateKey = item.item_date.slice(0, 10);
     const signed = item.kind === "revenue" ? value : -value;
@@ -257,9 +292,9 @@ function runningTotals(items, field) {
   });
 }
 
-function renderTimeline(items) {
-  const projected = runningTotals(items, "projected_amount");
-  const actual = runningTotals(items, "actual_amount");
+function renderTimeline(items, headcount) {
+  const projected = runningTotals(items, (item) => projectedTotal(item, headcount));
+  const actual = runningTotals(items, (item) => amount(item.actual_amount));
   const undatedCount = items.filter((item) => !item.item_date).length;
 
   if (projected.length === 0 && actual.length === 0) {
@@ -346,7 +381,8 @@ function renderCompare() {
 
   const body = createElement("tbody");
   for (const scenario of budget.scenarios) {
-    const totals = totalsFor(itemsFor(scenario.id));
+    const headcount = attendanceFor(scenario).expected;
+    const totals = totalsFor(itemsFor(scenario.id), headcount);
     const row = createElement("tr");
     if (Number(scenario.id) === Number(currentScenarioId)) row.classList.add("is-current");
     const nameCell = createElement("td");
@@ -354,6 +390,7 @@ function renderCompare() {
     nameButton.type = "button";
     nameButton.addEventListener("click", () => switchScenario(scenario.id));
     nameCell.append(nameButton);
+    if (headcount !== null) nameCell.append(createElement("span", "budget-compare-people", `${people.format(headcount)} people`));
     row.append(nameCell);
     row.append(createElement("td", "is-number", money.format(totals.projectedRevenue)));
     row.append(createElement("td", "is-number", money.format(totals.projectedExpenses)));
@@ -369,18 +406,137 @@ function renderCompare() {
   compareHost.replaceChildren(...parts);
 }
 
+function renderCategoryOptions() {
+  const defaults = new Set([...categoryOptions.querySelectorAll("option:not([data-custom])")].map((option) => option.value.toLowerCase()));
+  const custom = [...new Set(budget.items.map((item) => item.category))]
+    .filter((category) => !defaults.has(category.toLowerCase()))
+    .sort((a, b) => a.localeCompare(b));
+  categoryOptions.querySelectorAll("option[data-custom]").forEach((option) => option.remove());
+  for (const category of custom) {
+    const option = createElement("option");
+    option.value = category;
+    option.dataset.custom = "true";
+    categoryOptions.append(option);
+  }
+}
+
+// Profit is a straight line in attendance: flat amounts plus per-person amounts times headcount.
+function profitModel(items) {
+  const model = { fixedRevenue: 0, fixedExpenses: 0, perPersonRevenue: 0, perPersonExpenses: 0 };
+  for (const item of items) {
+    const value = amount(item.projected_amount) || 0;
+    const key = `${item.per_person ? "perPerson" : "fixed"}${item.kind === "revenue" ? "Revenue" : "Expenses"}`;
+    model[key] += value;
+  }
+  model.at = (headcount) => {
+    const revenue = model.fixedRevenue + model.perPersonRevenue * headcount;
+    const expenses = model.fixedExpenses + model.perPersonExpenses * headcount;
+    return { revenue, expenses, profit: revenue - expenses };
+  };
+  return model;
+}
+
+function fillAttendanceForm(scenario) {
+  if (attendanceForm.contains(document.activeElement)) return;
+  for (const field of ["worst_attendance", "expected_attendance", "best_attendance"]) {
+    attendanceForm.elements[field].value = amount(scenario?.[field]) ?? "";
+  }
+  const fallback = attendanceFor(scenario);
+  attendanceForm.elements.worst_attendance.placeholder = fallback.worst ?? "";
+  attendanceForm.elements.expected_attendance.placeholder = fallback.expected ?? "";
+  attendanceForm.elements.best_attendance.placeholder = fallback.best ?? "";
+}
+
+function renderAttendance(items, attendance) {
+  if (attendance.expected === null) {
+    attendanceHost.replaceChildren(createElement("p", "panel-empty",
+      "Enter an expected attendance (or set it on the event) to see profit at different turnouts."));
+    return;
+  }
+
+  const model = profitModel(items);
+  const table = createElement("table", "budget-compare-table budget-attendance-table");
+  const head = createElement("thead");
+  const headRow = createElement("tr");
+  for (const label of ["Case", "People", "Revenue", "Expenses", "Profit"]) {
+    const cell = createElement("th", label === "Case" ? null : "is-number", label);
+    cell.scope = "col";
+    headRow.append(cell);
+  }
+  head.append(headRow);
+  const body = createElement("tbody");
+  for (const [label, headcount] of [["Worst", attendance.worst], ["Expected", attendance.expected], ["Best", attendance.best]]) {
+    const result = model.at(headcount);
+    const row = createElement("tr");
+    if (label === "Expected") row.classList.add("is-current");
+    row.append(createElement("td", null, label));
+    row.append(createElement("td", "is-number", people.format(headcount)));
+    row.append(createElement("td", "is-number", money.format(result.revenue)));
+    row.append(createElement("td", "is-number", money.format(result.expenses)));
+    row.append(createElement("td", `is-number ${toneClass(result.profit)}`.trim(), signedMoney(result.profit)));
+    body.append(row);
+  }
+  table.append(head, body);
+
+  const sliderMax = Math.max(10, Math.ceil(Math.max(attendance.best, attendance.expected * 1.5) / 10) * 10);
+  if (sliderValue === null || sliderValue > sliderMax) sliderValue = attendance.expected;
+  const slider = createElement("input", "budget-attendance-slider");
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = String(sliderMax);
+  slider.step = "1";
+  slider.value = String(sliderValue);
+  slider.setAttribute("aria-label", "Try a different attendance");
+  const sliderResult = createElement("p", "budget-attendance-result");
+  const showSlider = () => {
+    const result = model.at(sliderValue);
+    sliderResult.replaceChildren(
+      createElement("span", null, `With ${people.format(sliderValue)} people: `),
+      createElement("strong", toneClass(result.profit), signedMoney(result.profit))
+    );
+  };
+  slider.addEventListener("input", () => {
+    sliderValue = Number(slider.value);
+    showSlider();
+  });
+  showSlider();
+
+  const parts = [table, createElement("p", "budget-attendance-label", "Try a number"), slider, sliderResult];
+  const margin = model.perPersonRevenue - model.perPersonExpenses;
+  const fixedNet = model.fixedRevenue - model.fixedExpenses;
+  let note;
+  if (model.perPersonRevenue === 0 && model.perPersonExpenses === 0) {
+    note = "Mark items like ticket sales or catering as \"per person\" so profit changes with attendance.";
+  } else if (fixedNet >= 0 && margin >= 0) {
+    note = "You break even at any attendance.";
+  } else if (margin > 0) {
+    note = `You break even at ${people.format(Math.ceil(-fixedNet / margin))} people.`;
+  } else {
+    note = "Each extra guest costs more than they bring in, so more attendance lowers profit.";
+  }
+  parts.push(createElement("p", "budget-chart-note", note));
+  attendanceHost.replaceChildren(...parts);
+}
+
 function render() {
   const items = itemsFor(currentScenarioId);
+  const scenario = scenarioById(currentScenarioId);
+  const attendance = attendanceFor(scenario);
   renderScenarioOptions();
-  renderSummary(totalsFor(items));
-  renderItems(items);
-  renderCategories(items);
-  renderTimeline(items);
+  renderCategoryOptions();
+  renderSummary(totalsFor(items, attendance.expected), attendance.expected);
+  renderItems(items, attendance.expected);
+  renderCategories(items, attendance.expected);
+  renderTimeline(items, attendance.expected);
   renderCompare();
+  fillAttendanceForm(scenario);
+  renderAttendance(items, attendance);
 }
 
 function switchScenario(scenarioId) {
   currentScenarioId = Number(scenarioId);
+  sliderValue = null;
+  clearErrors(attendanceErrors);
   const url = new URL(window.location.href);
   url.searchParams.set("scenario", currentScenarioId);
   window.history.replaceState({}, "", url);
@@ -404,6 +560,13 @@ function resetItemForm() {
   clearErrors(itemErrors);
   saveItemButton.textContent = "Add item";
   cancelEditButton.hidden = true;
+  updatePerPersonLabels();
+}
+
+function updatePerPersonLabels() {
+  const perPerson = itemForm.elements.per_person.checked;
+  projectedLabel.textContent = perPerson ? "Per person" : "Projected";
+  actualLabel.replaceChildren(perPerson ? "Actual total " : "Actual ", createElement("em", null, "(optional)"));
 }
 
 function startEditing(item) {
@@ -415,6 +578,8 @@ function startEditing(item) {
   itemForm.elements.projected_amount.value = amount(item.projected_amount) ?? "";
   itemForm.elements.actual_amount.value = amount(item.actual_amount) ?? "";
   itemForm.elements.item_date.value = item.item_date ? item.item_date.slice(0, 10) : "";
+  itemForm.elements.per_person.checked = Boolean(item.per_person);
+  updatePerPersonLabels();
   saveItemButton.textContent = "Save changes";
   cancelEditButton.hidden = false;
   render();
@@ -441,6 +606,7 @@ itemForm.addEventListener("submit", async (submitEvent) => {
   saveItemButton.disabled = true;
   clearErrors(itemErrors);
   const values = Object.fromEntries(new FormData(itemForm));
+  values.per_person = itemForm.elements.per_person.checked;
   try {
     if (editingItemId) {
       await requestJson(`/api/budget/items/${editingItemId}`, { method: "PATCH", body: JSON.stringify(values) });
@@ -454,6 +620,28 @@ itemForm.addEventListener("submit", async (submitEvent) => {
     showErrors(itemErrors, error.message.split("\n"));
   } finally {
     saveItemButton.disabled = false;
+  }
+});
+
+itemForm.elements.per_person.addEventListener("change", updatePerPersonLabels);
+
+attendanceForm.addEventListener("submit", async (submitEvent) => {
+  submitEvent.preventDefault();
+  clearErrors(attendanceErrors);
+  const button = document.getElementById("save-attendance");
+  button.disabled = true;
+  try {
+    await requestJson(`/api/budget/scenarios/${currentScenarioId}/attendance`, {
+      method: "PATCH",
+      body: JSON.stringify(Object.fromEntries(new FormData(attendanceForm)))
+    });
+    document.activeElement?.blur();
+    sliderValue = null;
+    await loadBudget();
+  } catch (error) {
+    showErrors(attendanceErrors, error.message.split("\n"));
+  } finally {
+    button.disabled = false;
   }
 });
 

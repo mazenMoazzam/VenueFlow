@@ -26,7 +26,7 @@
       <div class="budget-header">
         <div>
           <h1>Budget</h1>
-          <p class="budget-event-name"><%= event.name %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %></p>
+          <p class="budget-event-name"><%= event.name %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %> · <a href="/events/<%= event.id %>/notes">Notes</a></p>
         </div>
         <div class="budget-scenario-controls">
           <label class="form-field">
@@ -65,11 +65,11 @@
               <input name="description" maxlength="200" placeholder="e.g. Catering deposit" />
             </label>
             <label class="form-field">
-              <span>Projected</span>
+              <span id="projected-label">Projected</span>
               <input name="projected_amount" type="number" min="0" step="0.01" placeholder="0.00" />
             </label>
             <label class="form-field">
-              <span>Actual <em>(optional)</em></span>
+              <span id="actual-label">Actual <em>(optional)</em></span>
               <input name="actual_amount" type="number" min="0" step="0.01" placeholder="—" />
             </label>
             <label class="form-field">
@@ -77,6 +77,10 @@
               <input name="item_date" type="date" />
             </label>
             <div class="budget-item-actions">
+              <label class="budget-per-person">
+                <input name="per_person" type="checkbox" />
+                <span>Per person <em>(projected amount is multiplied by attendance)</em></span>
+              </label>
               <button class="button button-secondary" id="cancel-item-edit" type="button" hidden>Cancel</button>
               <button class="button button-primary" id="save-item" type="submit">Add item</button>
             </div>
@@ -115,6 +119,27 @@
         </section>
 
         <aside class="budget-side">
+          <section class="panel" aria-labelledby="budget-attendance-title">
+            <h2 class="panel-title" id="budget-attendance-title">Attendance</h2>
+            <form class="budget-attendance-form" id="budget-attendance-form" novalidate>
+              <ul class="form-errors" id="budget-attendance-errors" role="alert" hidden></ul>
+              <label class="form-field">
+                <span>Worst case</span>
+                <input name="worst_attendance" type="number" min="0" step="1" />
+              </label>
+              <label class="form-field">
+                <span>Expected</span>
+                <input name="expected_attendance" type="number" min="0" step="1" />
+              </label>
+              <label class="form-field">
+                <span>Best case</span>
+                <input name="best_attendance" type="number" min="0" step="1" />
+              </label>
+              <button class="button button-secondary" id="save-attendance" type="submit">Save</button>
+            </form>
+            <div id="budget-attendance"></div>
+          </section>
+
           <section class="panel" aria-labelledby="budget-categories-title">
             <h2 class="panel-title" id="budget-categories-title">By category</h2>
             <div id="budget-categories"></div>
