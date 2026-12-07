@@ -91,6 +91,12 @@ canvas.on('before:render', () => {
   ctx.restore();
 });
 
+let baseScale = 1;
+let userZoom = 1;
+let panX = 0;
+let panY = 0;
+const MIN_ZOOM = 0.4;
+const MAX_ZOOM = 3.0;
 let canvasZoom = 1;
 let showGrid = true;
 let snapToGrid = false;
@@ -474,29 +480,37 @@ function updateRulersAndScaleBar() {
   const scaleLabel = document.getElementById('scale-bar-label');
   const stepPx = pixelsPerUnit * canvasZoom;
 
-  const padPx = WALL_PAD * canvasZoom;
+  const vt = canvas.viewportTransform || [canvasZoom, 0, 0, canvasZoom, WALL_PAD * canvasZoom, WALL_PAD * canvasZoom];
+  const offsetX = vt[4];
+  const offsetY = vt[5];
 
   if (rulerTop) {
-    rulerTop.style.width = `${canvas.getWidth()}px`;
+    const rw = canvas.getWidth();
+    rulerTop.style.width = `${rw}px`;
     rulerTop.innerHTML = '';
     const tickStep = roomWidth > 60 ? 10 : roomWidth > 30 ? 5 : roomWidth > 16 ? 2 : 1;
     for (let u = 0; u <= roomWidth; u += tickStep) {
+      const x = offsetX + u * stepPx;
+      if (x < 0 || x > rw) continue;
       const tick = document.createElement('span');
       tick.className = 'ruler-tick-x';
-      tick.style.left = `${padPx + u * stepPx}px`;
+      tick.style.left = `${x}px`;
       tick.textContent = u;
       rulerTop.appendChild(tick);
     }
   }
 
   if (rulerLeft) {
-    rulerLeft.style.height = `${canvas.getHeight()}px`;
+    const rh = canvas.getHeight();
+    rulerLeft.style.height = `${rh}px`;
     rulerLeft.innerHTML = '';
     const tickStep = roomLength > 60 ? 10 : roomLength > 30 ? 5 : roomLength > 16 ? 2 : 1;
     for (let u = 0; u <= roomLength; u += tickStep) {
+      const y = offsetY + u * stepPx;
+      if (y < 0 || y > rh) continue;
       const tick = document.createElement('span');
       tick.className = 'ruler-tick-y';
-      tick.style.top = `${padPx + u * stepPx}px`;
+      tick.style.top = `${y}px`;
       tick.textContent = u;
       rulerLeft.appendChild(tick);
     }
@@ -576,6 +590,61 @@ function updateGridVisuals() {
   container.style.setProperty('--grid-major-size', `${pixelsPerUnit * majorUnits * canvasZoom}px`);
 }
 
+function updateZoomLabel() {
+  const btnZoomReset = document.getElementById('btn-zoom-reset');
+  if (btnZoomReset) {
+    btnZoomReset.textContent = `${Math.round(userZoom * 100)}%`;
+  }
+}
+
+function applyCanvasViewport() {
+  canvasZoom = baseScale * userZoom;
+  canvas.setViewportTransform([
+    canvasZoom,
+    0,
+    0,
+    canvasZoom,
+    WALL_PAD * canvasZoom + panX,
+    WALL_PAD * canvasZoom + panY
+  ]);
+  updateGridVisuals();
+  updateRulersAndScaleBar();
+  updateZoomLabel();
+  canvas.calcOffset();
+  canvas.requestRenderAll();
+}
+
+function setUserZoom(nextZoom, clientX = null, clientY = null) {
+  const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+  if (Math.abs(clamped - 1) < 0.02 && clientX === null) {
+    userZoom = 1;
+    panX = 0;
+    panY = 0;
+    applyCanvasViewport();
+    return;
+  }
+
+  const el = canvas.upperCanvasEl || canvas.lowerCanvasEl;
+  const rect = el ? el.getBoundingClientRect() : null;
+  const mx = clientX !== null && rect ? clientX - rect.left : canvas.getWidth() / 2;
+  const my = clientY !== null && rect ? clientY - rect.top : canvas.getHeight() / 2;
+
+  const vt = canvas.viewportTransform;
+  const wx = (mx - vt[4]) / vt[0];
+  const wy = (my - vt[5]) / vt[3];
+
+  userZoom = clamped;
+  const nextScale = baseScale * userZoom;
+  if (Math.abs(userZoom - 1) < 0.02 && userZoom === 1) {
+    panX = 0;
+    panY = 0;
+  } else {
+    panX = (mx - wx * nextScale) - WALL_PAD * nextScale;
+    panY = (my - wy * nextScale) - WALL_PAD * nextScale;
+  }
+  applyCanvasViewport();
+}
+
 function resizeCanvas() {
   const wrapper = document.querySelector('.canvas-wrapper');
   if (!wrapper) return;
@@ -584,17 +653,69 @@ function resizeCanvas() {
   if (availableWidth <= 0) return;
   const totalBaseW = CANVAS_BASE_WIDTH + WALL_PAD * 2;
   const totalBaseH = CANVAS_BASE_HEIGHT + WALL_PAD * 2;
-  const scale = Math.min(1, availableWidth / totalBaseW);
-  canvasZoom = scale;
+  baseScale = Math.min(1, availableWidth / totalBaseW);
   canvas.setDimensions({
-    width: Math.round(totalBaseW * scale),
-    height: Math.round(totalBaseH * scale)
+    width: Math.round(totalBaseW * baseScale),
+    height: Math.round(totalBaseH * baseScale)
   });
-  canvas.setViewportTransform([scale, 0, 0, scale, WALL_PAD * scale, WALL_PAD * scale]);
-  updateGridVisuals();
-  updateRulersAndScaleBar();
-  canvas.calcOffset();
-  canvas.requestRenderAll();
+  applyCanvasViewport();
+}
+
+const zoomTargetEl = canvas.upperCanvasEl || canvas.wrapperEl;
+if (zoomTargetEl) {
+  zoomTargetEl.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    setUserZoom(userZoom * factor, e.clientX, e.clientY);
+  }, { passive: false });
+}
+
+let isPanning = false;
+let panLastX = 0;
+let panLastY = 0;
+if (zoomTargetEl) {
+  zoomTargetEl.addEventListener('mousedown', (e) => {
+    if (e.button === 1 || (e.button === 0 && e.altKey)) {
+      e.preventDefault();
+      isPanning = true;
+      panLastX = e.clientX;
+      panLastY = e.clientY;
+      canvas.selection = false;
+      zoomTargetEl.style.cursor = 'grabbing';
+    }
+  });
+  zoomTargetEl.addEventListener('auxclick', (e) => {
+    if (e.button === 1) e.preventDefault();
+  });
+}
+window.addEventListener('mousemove', (e) => {
+  if (!isPanning) return;
+  panX += e.clientX - panLastX;
+  panY += e.clientY - panLastY;
+  panLastX = e.clientX;
+  panLastY = e.clientY;
+  applyCanvasViewport();
+});
+window.addEventListener('mouseup', () => {
+  if (isPanning) {
+    isPanning = false;
+    canvas.selection = true;
+    if (zoomTargetEl) zoomTargetEl.style.cursor = '';
+  }
+});
+
+const btnZoomIn = document.getElementById('btn-zoom-in');
+const btnZoomOut = document.getElementById('btn-zoom-out');
+const btnZoomReset = document.getElementById('btn-zoom-reset');
+if (btnZoomIn) btnZoomIn.addEventListener('click', () => setUserZoom(userZoom * 1.2));
+if (btnZoomOut) btnZoomOut.addEventListener('click', () => setUserZoom(userZoom / 1.2));
+if (btnZoomReset) {
+  btnZoomReset.addEventListener('click', () => {
+    userZoom = 1;
+    panX = 0;
+    panY = 0;
+    applyCanvasViewport();
+  });
 }
 
 const resizeObserver = new ResizeObserver(() => {
