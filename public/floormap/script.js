@@ -336,24 +336,99 @@ function getPersonOnChair(chairId) {
   return canvas.getObjects().find((o) => o.role === 'person' && o.chairId === chairId) || null;
 }
 
-function getObjectLayerRank(obj) {
-  if (!obj) return 2;
-  if (obj.role === 'chair') return 0;
-  if (obj.role === 'person' && obj.chairId) return 0.5;
-  if (obj.role === 'table') return 1;
-  if (isBorderObject(obj)) return 3;
-  return 2;
+function getAttachedObjectsForTable(table) {
+  if (!table || table.role !== 'table' || !table.tableId) return [];
+  const chairs = getSeatedChairs(table.tableId);
+  const people = [];
+  chairs.forEach((c) => {
+    const p = getPersonOnChair(c.chairId);
+    if (p) people.push(p);
+  });
+  return [...chairs, ...people, table];
 }
 
 function enforceLayerOrder() {
   const objs = canvas.getObjects();
   if (objs.length <= 1) return;
-  const sorted = [...objs].sort((a, b) => getObjectLayerRank(a) - getObjectLayerRank(b));
-  sorted.forEach((obj, idx) => {
+
+  const borderObjs = objs.filter(isBorderObject);
+  const regular = objs.filter((o) => !isBorderObject(o));
+
+  // Ensure each chair sits below its seated person, and both sit below their table
+  const ordered = [];
+  const placed = new Set();
+
+  regular.forEach((obj) => {
+    if (placed.has(obj)) return;
+    if (obj.role === 'table' && obj.tableId) {
+      const unit = getAttachedObjectsForTable(obj);
+      unit.forEach((u) => {
+        if (!placed.has(u)) {
+          ordered.push(u);
+          placed.add(u);
+        }
+      });
+    } else if (obj.role === 'chair') {
+      if (obj.tableId && getTableById(obj.tableId)) return; // placed with its table
+      ordered.push(obj);
+      placed.add(obj);
+      const p = getPersonOnChair(obj.chairId);
+      if (p && !placed.has(p)) {
+        ordered.push(p);
+        placed.add(p);
+      }
+    } else if (obj.role === 'person' && obj.chairId && getChairById(obj.chairId)) {
+      return; // placed with its chair
+    } else {
+      ordered.push(obj);
+      placed.add(obj);
+    }
+  });
+
+  // Catch any remaining unplaced objects
+  regular.forEach((obj) => {
+    if (!placed.has(obj)) {
+      ordered.push(obj);
+      placed.add(obj);
+    }
+  });
+
+  const finalOrder = [...ordered, ...borderObjs];
+  finalOrder.forEach((obj, idx) => {
     if (canvas.getObjects().indexOf(obj) !== idx) {
       canvas.moveTo(obj, idx);
     }
   });
+}
+
+function bringSelectionToTop(target) {
+  if (!target || target.type === 'activeSelection' || isBorderObject(target)) return;
+  if (target.role === 'table') {
+    getAttachedObjectsForTable(target).forEach((obj) => canvas.bringToFront(obj));
+  } else if (target.role === 'chair') {
+    const table = target.tableId ? getTableById(target.tableId) : null;
+    if (table) {
+      getAttachedObjectsForTable(table).forEach((obj) => canvas.bringToFront(obj));
+    } else {
+      canvas.bringToFront(target);
+      const p = getPersonOnChair(target.chairId);
+      if (p) canvas.bringToFront(p);
+    }
+  } else if (target.role === 'person' && target.chairId) {
+    const chair = getChairById(target.chairId);
+    const table = chair?.tableId ? getTableById(chair.tableId) : null;
+    if (table) {
+      getAttachedObjectsForTable(table).forEach((obj) => canvas.bringToFront(obj));
+    } else if (chair) {
+      canvas.bringToFront(chair);
+      canvas.bringToFront(target);
+    } else {
+      canvas.bringToFront(target);
+    }
+  } else {
+    canvas.bringToFront(target);
+  }
+  canvas.getObjects().filter(isBorderObject).forEach((b) => canvas.bringToFront(b));
 }
 
 function getTableById(tableId) {
@@ -1032,6 +1107,9 @@ dropTarget.addEventListener('drop', async (e) => {
     const snapped = shape.role === 'chair'
       ? handleChairPlacement(shape)
       : (shape.role === 'person' ? handlePersonPlacement(shape) : false);
+    if (!snapped) {
+      bringSelectionToTop(shape);
+    }
     enforceLayerOrder();
     if (snapped) {
       canvas.discardActiveObject();
@@ -1670,12 +1748,14 @@ function stripBorderObjectsFromGroupSelection() {
 
 canvas.on('selection:created', () => {
   if (stripBorderObjectsFromGroupSelection()) return;
+  bringSelectionToTop(canvas.getActiveObject());
   updatePropertiesPanel();
   updateContextMenuState();
 });
 canvas.on('selection:updated', (e) => {
   syncDeselectedChairs(e.deselected);
   if (stripBorderObjectsFromGroupSelection()) return;
+  bringSelectionToTop(canvas.getActiveObject());
   updatePropertiesPanel();
   updateContextMenuState();
 });
