@@ -1,9 +1,8 @@
 const pageEl = document.querySelector(".export-page");
 const titleEl = document.getElementById("export-title");
-const roomMetaEl = document.getElementById("export-room-meta");
-const objectCountEl = document.getElementById("export-object-count");
 const canvasEl = document.getElementById("export-canvas");
 const objectsSectionEl = document.getElementById("export-objects-section");
+const objectCountEl = document.getElementById("export-object-count");
 const objectsListEl = document.getElementById("export-objects-list");
 const mapSectionEl = document.getElementById("export-map-section");
 const mapImgEl = document.getElementById("export-location-map");
@@ -124,10 +123,10 @@ function renderExportCanvas(data) {
   const ppu = Math.min(800 / room.width, 600 / room.length);
   const baseW = Math.round(room.width * ppu);
   const baseH = Math.round(room.length * ppu);
-  const wallPad = 42;
+  const wallPad = 50;
   const totalW = baseW + wallPad * 2;
   const totalH = baseH + wallPad * 2;
-  const scale = Math.min(920 / totalW, 560 / totalH);
+  const scale = Math.min(820 / totalW, 540 / totalH);
 
   if (!exportCanvas) {
     exportCanvas = new window.fabric.StaticCanvas(canvasEl);
@@ -179,6 +178,82 @@ function renderExportCanvas(data) {
       ctx.strokeRect(0, 0, meta.baseW, meta.baseH);
       ctx.restore();
     });
+
+    exportCanvas.on("after:render", () => {
+      const meta = exportCanvas.__fpRoom;
+      const ctx = exportCanvas.getContext();
+      if (!meta || !ctx) return;
+      ctx.save();
+      const vt = exportCanvas.viewportTransform;
+      ctx.transform(vt[0], vt[1], vt[2], vt[3], vt[4], vt[5]);
+
+      const fontSize = Math.max(10, Math.round(11 / meta.scale));
+      ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      ctx.fillStyle = "#52504c";
+      ctx.strokeStyle = "#8a8780";
+      ctx.lineWidth = 1 / meta.scale;
+
+      // Top width measurement
+      const topY = -22;
+      ctx.beginPath();
+      ctx.moveTo(0, topY);
+      ctx.lineTo(meta.baseW, topY);
+      ctx.moveTo(0, topY - 4);
+      ctx.lineTo(0, topY + 4);
+      ctx.moveTo(meta.baseW, topY - 4);
+      ctx.lineTo(meta.baseW, topY + 4);
+      ctx.stroke();
+
+      const wLabel = `${meta.roomWidth} ${meta.unit}`;
+      const wMetrics = ctx.measureText(wLabel);
+      ctx.fillStyle = "#f5f4ef";
+      ctx.fillRect(meta.baseW / 2 - wMetrics.width / 2 - 6, topY - fontSize / 2 - 2, wMetrics.width + 12, fontSize + 4);
+      ctx.fillStyle = "#24222d";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(wLabel, meta.baseW / 2, topY);
+
+      // Left length measurement
+      const leftX = -22;
+      ctx.beginPath();
+      ctx.moveTo(leftX, 0);
+      ctx.lineTo(leftX, meta.baseH);
+      ctx.moveTo(leftX - 4, 0);
+      ctx.lineTo(leftX + 4, 0);
+      ctx.moveTo(leftX - 4, meta.baseH);
+      ctx.lineTo(leftX + 4, meta.baseH);
+      ctx.stroke();
+
+      const lLabel = `${meta.roomLength} ${meta.unit}`;
+      ctx.save();
+      ctx.translate(leftX, meta.baseH / 2);
+      ctx.rotate(-Math.PI / 2);
+      const lMetrics = ctx.measureText(lLabel);
+      ctx.fillStyle = "#f5f4ef";
+      ctx.fillRect(-lMetrics.width / 2 - 6, -fontSize / 2 - 2, lMetrics.width + 12, fontSize + 4);
+      ctx.fillStyle = "#24222d";
+      ctx.fillText(lLabel, 0, 0);
+      ctx.restore();
+
+      // Bottom-left scale bar
+      const scaleUnits = meta.unit === "ft" ? 5 : 2;
+      const scalePx = Math.max(20, Math.round(scaleUnits * meta.ppu));
+      const scaleY = meta.baseH + 24;
+      ctx.strokeStyle = "#24222d";
+      ctx.lineWidth = 1.5 / meta.scale;
+      ctx.beginPath();
+      ctx.moveTo(0, scaleY - 4);
+      ctx.lineTo(0, scaleY);
+      ctx.lineTo(scalePx, scaleY);
+      ctx.lineTo(scalePx, scaleY - 4);
+      ctx.stroke();
+      ctx.fillStyle = "#24222d";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${scaleUnits} ${meta.unit}`, scalePx + 8, scaleY - 1);
+
+      ctx.restore();
+    });
   }
 
   exportCanvas.setDimensions({
@@ -186,7 +261,15 @@ function renderExportCanvas(data) {
     height: Math.round(totalH * scale)
   });
   exportCanvas.setViewportTransform([scale, 0, 0, scale, wallPad * scale, wallPad * scale]);
-  exportCanvas.__fpRoom = { baseW, baseH, ppu, unit: room.unit || "m", scale };
+  exportCanvas.__fpRoom = {
+    baseW,
+    baseH,
+    ppu,
+    unit: room.unit || "m",
+    roomWidth: room.width,
+    roomLength: room.length,
+    scale
+  };
 
   exportCanvas.loadFromJSON(data, () => {
     exportCanvas.getObjects().forEach(applySpecialObjectRender);
@@ -199,8 +282,12 @@ function renderObjectsList(data) {
   const objs = Array.isArray(data?.objects) ? data.objects : [];
   if (objs.length === 0) {
     objectsSectionEl.hidden = true;
+    if (objectCountEl) objectCountEl.textContent = "";
     objectsListEl.innerHTML = "";
     return;
+  }
+  if (objectCountEl) {
+    objectCountEl.textContent = `(${objs.length})`;
   }
 
   const counts = new Map();
@@ -229,12 +316,8 @@ function renderObjectsList(data) {
 
 function applyFloormapPayload(name, data) {
   const payload = data || { objects: [], room: { width: 18, length: 12, unit: "m" } };
-  const room = payload.room || { width: 18, length: 12, unit: "m" };
-  const objs = Array.isArray(payload.objects) ? payload.objects : [];
 
   if (titleEl) titleEl.textContent = name || "Untitled Floor Plan";
-  if (roomMetaEl) roomMetaEl.textContent = `${room.width} × ${room.length} ${room.unit}`;
-  if (objectCountEl) objectCountEl.textContent = `${objs.length} object${objs.length === 1 ? "" : "s"}`;
 
   renderExportCanvas(payload);
   renderObjectsList(payload);

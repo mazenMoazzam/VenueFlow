@@ -44,10 +44,6 @@
             <p class="sheet-event-subtitle"><strong><%= event.name %></strong><% if (event.owner_name) { %> · Hosted by <%= event.owner_name %><% } %></p>
           <% } %>
         </div>
-        <div class="sheet-dimensions">
-          <span id="export-room-meta" class="sheet-meta-pill">18 × 12 m</span>
-          <span id="export-object-count" class="sheet-meta-pill">0 objects</span>
-        </div>
       </header>
 
       <% if (event) { %>
@@ -75,26 +71,12 @@
             </div>
           </div>
           <% if (event.description) { %>
-            <p class="sheet-event-description"><%= event.description %></p>
+            <div class="sheet-event-description-block">
+              <span class="sheet-event-label">Description</span>
+              <p class="sheet-event-description"><%= event.description %></p>
+            </div>
           <% } %>
         </section>
-      <% } %>
-
-      <% if (floormap || !isShareView) { %>
-        <div class="sheet-canvas-frame">
-          <label class="export-toggle sheet-grid-toggle no-print">
-            <input type="checkbox" id="opt-show-grid" checked>
-            <span>Show grid</span>
-          </label>
-          <canvas id="export-canvas" width="900" height="600"></canvas>
-        </div>
-
-        <section id="export-objects-section" class="sheet-objects-section" hidden>
-          <h2 class="sheet-section-title">Objects on Floor Plan</h2>
-          <ul id="export-objects-list" class="sheet-objects-list"></ul>
-        </section>
-      <% } else { %>
-        <p class="sheet-empty-fp">No floor plan is linked to this event yet.</p>
       <% } %>
 
       <% if (event && event.location) { %>
@@ -108,6 +90,24 @@
             />
           </div>
         </section>
+      <% } %>
+
+      <% if (floormap || !isShareView) { %>
+        <div class="sheet-canvas-frame">
+          <div class="sheet-fp-stage">
+            <label class="export-toggle sheet-grid-toggle no-print">
+              <input type="checkbox" id="opt-show-grid" checked>
+              <span>Show grid</span>
+            </label>
+            <canvas id="export-canvas" width="900" height="600"></canvas>
+          </div>
+          <aside id="export-objects-section" class="sheet-fp-legend" hidden>
+            <h2 class="sheet-section-title">Objects <span id="export-object-count" class="sheet-object-total"></span></h2>
+            <ul id="export-objects-list" class="sheet-objects-list"></ul>
+          </aside>
+        </div>
+      <% } else { %>
+        <p class="sheet-empty-fp">No floor plan is linked to this event yet.</p>
       <% } %>
     </article>
   </main>
