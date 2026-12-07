@@ -240,7 +240,7 @@
             <span class="event-map-status" id="event-location-map-status">Loading map…</span>
             <img id="event-location-map-image" alt="" />
           </button>
-          <div class="event-fp-preview-card" id="event-fp-preview-card" hidden>
+          <button class="event-fp-preview-card" id="event-fp-preview-card" type="button" aria-label="Show larger floor plan" hidden>
             <div class="event-fp-preview-header">
               <span class="event-fp-preview-title" id="event-fp-preview-title">Floor plan</span>
               <span class="event-fp-preview-meta" id="event-fp-preview-meta"></span>
@@ -248,7 +248,7 @@
             <div class="event-fp-preview-box">
               <canvas id="event-fp-preview" width="440" height="240"></canvas>
             </div>
-          </div>
+          </button>
         </div>
         <p class="event-details-shared" id="event-details-shared" hidden></p>
         <div class="event-details-actions">
@@ -281,6 +281,22 @@
           <img id="event-map-image" alt="" />
         </div>
         <a class="button button-secondary" id="event-map-directions" target="_blank" rel="noopener">Open in Google Maps</a>
+      </div>
+    </dialog>
+
+    <dialog class="event-details-dialog event-map-dialog" id="event-fp-dialog" aria-labelledby="event-fp-dialog-title">
+      <div class="event-dialog-header">
+        <div>
+          <h2 id="event-fp-dialog-title">Floor plan</h2>
+          <p class="event-fp-preview-meta" id="event-fp-dialog-meta"></p>
+        </div>
+        <button class="dialog-close" id="close-event-fp-dialog" type="button" aria-label="Close floor plan">×</button>
+      </div>
+      <div class="event-map-content">
+        <div class="event-fp-dialog-frame">
+          <canvas id="event-fp-large" width="840" height="560"></canvas>
+        </div>
+        <a class="button button-secondary" id="event-fp-open-editor" href="/floormap">Open in Floor Plan Editor</a>
       </div>
     </dialog>
 
