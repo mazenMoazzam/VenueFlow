@@ -7,6 +7,7 @@ const {
   createBudgetScenario,
   findBudgetScenarioForUser,
   renameBudgetScenario,
+  updateBudgetScenarioAttendance,
   deleteBudgetScenario,
   createBudgetItem,
   updateBudgetItemForUser,
@@ -48,6 +49,10 @@ function validateItemInput(input) {
     errors.push("Date must be a valid date");
   }
 
+  if (!isMissing(input.per_person) && typeof input.per_person !== "boolean") {
+    errors.push("Per person must be true or false");
+  }
+
   return errors;
 }
 
@@ -63,6 +68,7 @@ async function sendBudget(res, event) {
       name: event.name,
       budget: event.budget,
       currency: event.currency,
+      expected_attendees: event.expected_attendees,
       is_owner: event.is_owner
     },
     scenarios,
@@ -136,6 +142,58 @@ router.patch("/scenarios/:id", async (req, res, next) => {
     }
 
     res.json(await renameBudgetScenario(req.params.id, req.body.name));
+  } catch (error) {
+    next(error);
+  }
+});
+
+const ATTENDANCE_FIELDS = [
+  ["worst_attendance", "Worst case"],
+  ["expected_attendance", "Expected"],
+  ["best_attendance", "Best case"]
+];
+
+function isWholeNumber(value) {
+  return isNonNegativeNumber(value) && Number.isInteger(Number(value));
+}
+
+router.patch("/scenarios/:id/attendance", async (req, res, next) => {
+  if (!isPositiveInteger(req.params.id)) {
+    return res.status(404).json({ errors: ["Scenario not found"] });
+  }
+
+  const input = req.body || {};
+  const errors = [];
+  for (const [field, label] of ATTENDANCE_FIELDS) {
+    if (!isMissing(input[field]) && !isWholeNumber(input[field])) {
+      errors.push(`${label} attendance must be a whole number, zero or more`);
+    }
+  }
+
+  if (errors.length === 0) {
+    const [worst, expected, best] = ATTENDANCE_FIELDS.map(([field]) => (isMissing(input[field]) ? null : Number(input[field])));
+    if (worst !== null && expected !== null && worst > expected) {
+      errors.push("Worst case can't be more than expected");
+    }
+    if (best !== null && expected !== null && best < expected) {
+      errors.push("Best case can't be less than expected");
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({ errors });
+  }
+
+  try {
+    if (!(await findBudgetScenarioForUser(req.params.id, req.user.id))) {
+      return res.status(404).json({ errors: ["Scenario not found"] });
+    }
+
+    res.json(await updateBudgetScenarioAttendance(req.params.id, {
+      worst: input.worst_attendance,
+      expected: input.expected_attendance,
+      best: input.best_attendance
+    }));
   } catch (error) {
     next(error);
   }
