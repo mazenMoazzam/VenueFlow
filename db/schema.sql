@@ -103,18 +103,28 @@ CREATE TABLE IF NOT EXISTS custom_objects (
   id BIGSERIAL PRIMARY KEY,
   owner_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL DEFAULT 'Object',
-  shape_type TEXT NOT NULL CHECK (shape_type IN ('polygon', 'circle')),
+  shape_type TEXT NOT NULL CHECK (shape_type IN ('polygon', 'circle', 'group')),
   width NUMERIC(8, 2) NOT NULL,
   height NUMERIC(8, 2) NOT NULL,
   sides INTEGER,
   ratio_locked BOOLEAN NOT NULL DEFAULT TRUE,
   rotation NUMERIC(6, 2) NOT NULL DEFAULT 0,
+  group_data JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE custom_objects
   DROP COLUMN IF EXISTS cost;
+
+ALTER TABLE custom_objects
+  DROP CONSTRAINT IF EXISTS custom_objects_shape_type_check;
+
+ALTER TABLE custom_objects
+  ADD CONSTRAINT custom_objects_shape_type_check CHECK (shape_type IN ('polygon', 'circle', 'group'));
+
+ALTER TABLE custom_objects
+  ADD COLUMN IF NOT EXISTS group_data JSONB;
 
 ALTER TABLE custom_objects
   ADD COLUMN IF NOT EXISTS rotation NUMERIC(6, 2) NOT NULL DEFAULT 0;

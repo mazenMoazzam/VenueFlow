@@ -63,6 +63,58 @@
               </div>
               <span class="card-name">Text</span>
             </div>
+            <div class="palette-card" draggable="true" data-type="round-table">
+              <div class="card-preview">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <circle cx="14" cy="14" r="10" fill="#f5efe6" stroke="#24222d" stroke-width="1.5"/>
+                </svg>
+              </div>
+              <span class="card-name">Round Table</span>
+            </div>
+            <div class="palette-card" draggable="true" data-type="banquet-table">
+              <div class="card-preview">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="2" y="8" width="24" height="12" rx="2" fill="#f5efe6" stroke="#24222d" stroke-width="1.5"/>
+                </svg>
+              </div>
+              <span class="card-name">Banquet Table</span>
+            </div>
+            <div class="palette-card" draggable="true" data-type="chair">
+              <div class="card-preview">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="7" y="8" width="14" height="13" rx="2" fill="#e2e8f0" stroke="#24222d" stroke-width="1.5"/>
+                  <path d="M8 7H20" stroke="#24222d" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <span class="card-name">Chair</span>
+            </div>
+            <div class="palette-card" draggable="true" data-type="entrance">
+              <div class="card-preview">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="3" y="11" width="22" height="6" rx="1" fill="#dcfce7" stroke="#166534" stroke-width="1.5"/>
+                  <path d="M14 8V20" stroke="#166534" stroke-width="1.2" stroke-dasharray="2 2"/>
+                </svg>
+              </div>
+              <span class="card-name">Entrance</span>
+            </div>
+            <div class="palette-card" draggable="true" data-type="window">
+              <div class="card-preview">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="3" y="11" width="22" height="6" rx="1" fill="#bae6fd" stroke="#0284c7" stroke-width="1.5"/>
+                  <path d="M3 14H25" stroke="#0284c7" stroke-width="1"/>
+                </svg>
+              </div>
+              <span class="card-name">Window</span>
+            </div>
+            <div class="palette-card" draggable="true" data-type="person">
+              <div class="card-preview">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <ellipse cx="14" cy="17" rx="8" ry="5" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.5"/>
+                  <circle cx="14" cy="10" r="4" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.5"/>
+                </svg>
+              </div>
+              <span class="card-name">Person</span>
+            </div>
           </div>
 
           <div class="sidebar-divider"></div>
@@ -128,6 +180,12 @@
               <option value="m">m</option>
               <option value="ft">ft</option>
             </select>
+          </div>
+          <div class="toolbar-separator"></div>
+          <div class="toolbar-group">
+            <button type="button" id="btn-zoom-out" class="toolbar-btn" title="Zoom out">−</button>
+            <button type="button" id="btn-zoom-reset" class="toolbar-btn" title="Reset zoom (100%)">100%</button>
+            <button type="button" id="btn-zoom-in" class="toolbar-btn" title="Zoom in">+</button>
           </div>
         </div>
         <div class="canvas-wrapper">
@@ -271,7 +329,35 @@
             </div>
           </div>
 
-          <div class="property-group">
+          <div id="prop-table-group" class="property-group" style="display: none;">
+            <label class="property-label" for="prop-seat-limit">Max seats</label>
+            <div class="input-with-unit">
+              <input id="prop-seat-limit" type="number" min="1" max="20" step="1" value="6" class="dimension-input">
+            </div>
+            <p id="prop-seat-count" class="preset-status"></p>
+          </div>
+
+          <div id="prop-door-group" class="property-group" style="display: none;">
+            <div class="dimensions-grid">
+              <div class="dimension-field">
+                <label class="field-label" for="prop-door-style">Door type</label>
+                <select id="prop-door-style" class="property-select">
+                  <option value="single">Single</option>
+                  <option value="double">Double</option>
+                  <option value="none">No door</option>
+                </select>
+              </div>
+              <div class="dimension-field">
+                <label class="field-label" for="prop-door-swing">Swing</label>
+                <select id="prop-door-swing" class="property-select">
+                  <option value="in">Inward</option>
+                  <option value="out">Outward</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div id="prop-rotation-group" class="property-group">
             <label class="property-label" for="prop-rotation">Rotation (°)</label>
             <div class="input-with-unit">
               <input id="prop-rotation" type="number" min="0" max="360" step="1" value="0" class="dimension-input">
@@ -305,6 +391,15 @@
     <button type="button" class="context-menu-item" id="ctx-paste">
       <span class="context-menu-text">Paste</span>
       <span class="context-menu-shortcut">Ctrl+V</span>
+    </button>
+    <div class="context-menu-separator"></div>
+    <button type="button" class="context-menu-item" id="ctx-group">
+      <span class="context-menu-text">Group</span>
+      <span class="context-menu-shortcut">Ctrl+G</span>
+    </button>
+    <button type="button" class="context-menu-item" id="ctx-ungroup">
+      <span class="context-menu-text">Ungroup</span>
+      <span class="context-menu-shortcut">Ctrl+Shift+G</span>
     </button>
     <div class="context-menu-separator"></div>
     <button type="button" class="context-menu-item context-menu-item-danger" id="ctx-delete">

@@ -24,6 +24,7 @@ fabric.Object.prototype.padding = 0;
 
 const CANVAS_MAX_WIDTH = 800;
 const CANVAS_MAX_HEIGHT = 600;
+const WALL_PAD = 42;
 
 let roomWidth = 18;
 let roomLength = 12;
@@ -42,6 +43,60 @@ if (fabric.Textbox?.prototype?.controls) {
   fabric.Textbox.prototype.controls.mtr = createRotationControl();
 }
 
+canvas.on('before:render', () => {
+  const ctx = canvas.getContext();
+  if (!ctx) return;
+  ctx.save();
+  const vt = canvas.viewportTransform;
+  ctx.transform(vt[0], vt[1], vt[2], vt[3], vt[4], vt[5]);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, CANVAS_BASE_WIDTH, CANVAS_BASE_HEIGHT);
+
+  if (showGrid) {
+    const majorStep = roomUnit === 'm' ? pixelsPerUnit : pixelsPerUnit * 5;
+    if (GRID_SIZE > 0) {
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1 / canvasZoom;
+      for (let x = GRID_SIZE; x < CANVAS_BASE_WIDTH; x += GRID_SIZE) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, CANVAS_BASE_HEIGHT);
+      }
+      for (let y = GRID_SIZE; y < CANVAS_BASE_HEIGHT; y += GRID_SIZE) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(CANVAS_BASE_WIDTH, y);
+      }
+      ctx.stroke();
+    }
+    if (majorStep > 0) {
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 1 / canvasZoom;
+      for (let x = majorStep; x < CANVAS_BASE_WIDTH; x += majorStep) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, CANVAS_BASE_HEIGHT);
+      }
+      for (let y = majorStep; y < CANVAS_BASE_HEIGHT; y += majorStep) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(CANVAS_BASE_WIDTH, y);
+      }
+      ctx.stroke();
+    }
+  }
+
+  ctx.strokeStyle = '#24222d';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(0, 0, CANVAS_BASE_WIDTH, CANVAS_BASE_HEIGHT);
+  ctx.restore();
+});
+
+let baseScale = 1;
+let userZoom = 1;
+let panX = 0;
+let panY = 0;
+const MIN_ZOOM = 0.4;
+const MAX_ZOOM = 3.0;
 let canvasZoom = 1;
 let showGrid = true;
 let snapToGrid = false;
@@ -60,6 +115,390 @@ function formatUnits(units) {
   return Number(units.toFixed(2));
 }
 
+function metersToPx(meters) {
+  const units = roomUnit === 'ft' ? meters * FT_PER_METER : meters;
+  return Math.max(16, Math.round(unitsToPx(units)));
+}
+
+function generateTableId() {
+  return `tbl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function isBorderObject(obj) {
+  return Boolean(obj && (obj.role === 'entrance' || obj.role === 'window'));
+}
+
+function applyBorderControls(obj) {
+  if (!obj) return;
+  if (obj.type === 'group' && typeof obj.forEachObject === 'function') {
+    obj.forEachObject((child) => applyBorderControls(child));
+    return;
+  }
+
+  if (obj.role === 'person') {
+    obj._render = function (ctx) {
+      const w = this.width || 24;
+      const h = this.height || 16;
+      const headR = Math.min(w * 0.22, h * 0.34);
+      ctx.save();
+      ctx.fillStyle = '#ede9fe';
+      ctx.strokeStyle = '#5b21b6';
+      ctx.lineWidth = 1.5;
+
+      // Shoulders
+      ctx.beginPath();
+      ctx.ellipse(0, h * 0.14, w * 0.46, h * 0.32, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Head
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.18, headR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+    return;
+  }
+
+  if (!isBorderObject(obj)) return;
+  obj.setControlsVisibility({
+    mt: false,
+    mb: false,
+    tl: false,
+    tr: false,
+    bl: false,
+    br: false,
+    mtr: false,
+    ml: true,
+    mr: true
+  });
+
+  obj._render = function (ctx) {
+    const w = this.width || 60;
+    const h = this.height || 10;
+
+    if (this.role === 'window') {
+      ctx.save();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, 0);
+      ctx.lineTo(w / 2, 0);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (this.role === 'entrance') {
+      const dir = this.swing === 'out' ? -1 : 1;
+      const isDouble = this.doorStyle === 'double';
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+
+      ctx.strokeStyle = '#166534';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, -h / 2);
+      ctx.lineTo(-w / 2, h / 2);
+      ctx.moveTo(w / 2, -h / 2);
+      ctx.lineTo(w / 2, h / 2);
+      ctx.stroke();
+
+      if (this.doorStyle === 'none') {
+        ctx.restore();
+        return;
+      }
+
+      if (isDouble) {
+        const r = w / 2;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-w / 2, 0);
+        ctx.lineTo(-w / 2, dir * r);
+        ctx.moveTo(w / 2, 0);
+        ctx.lineTo(w / 2, dir * r);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(-w / 2, 0, r, 0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, dir < 0);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(w / 2, 0, r, Math.PI, dir > 0 ? Math.PI / 2 : 1.5 * Math.PI, dir > 0);
+        ctx.stroke();
+      } else {
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-w / 2, 0);
+        ctx.lineTo(-w / 2, dir * w);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(-w / 2, 0, w, 0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, dir < 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  };
+}
+
+function snapToBorder(obj, pointer, forcedSide = null) {
+  if (!isBorderObject(obj)) return;
+  const px = pointer && typeof pointer.x === 'number' ? pointer.x : obj.left;
+  const py = pointer && typeof pointer.y === 'number' ? pointer.y : obj.top;
+  const span = Math.max(20, (obj.width || 60) * (obj.scaleX || 1));
+
+  let side = forcedSide;
+  if (!side) {
+    const dists = [
+      { side: 'top', d: Math.abs(py) },
+      { side: 'bottom', d: Math.abs(CANVAS_BASE_HEIGHT - py) },
+      { side: 'left', d: Math.abs(px) },
+      { side: 'right', d: Math.abs(CANVAS_BASE_WIDTH - px) }
+    ];
+    dists.sort((a, b) => a.d - b.d);
+    side = dists[0].side;
+  }
+
+  obj.borderSide = side;
+  if (side === 'top' || side === 'bottom') {
+    const halfSpan = Math.min(span, CANVAS_BASE_WIDTH) / 2;
+    const x = Math.max(halfSpan, Math.min(CANVAS_BASE_WIDTH - halfSpan, px));
+    const y = side === 'top' ? 0 : CANVAS_BASE_HEIGHT;
+    obj.set({ left: x, top: y, angle: side === 'top' ? 0 : 180 });
+  } else {
+    const halfSpan = Math.min(span, CANVAS_BASE_HEIGHT) / 2;
+    const y = Math.max(halfSpan, Math.min(CANVAS_BASE_HEIGHT - halfSpan, py));
+    const x = side === 'left' ? 0 : CANVAS_BASE_WIDTH;
+    obj.set({ left: x, top: y, angle: side === 'right' ? 90 : 270 });
+  }
+  obj.setCoords();
+}
+
+function getObjectLayerRank(obj) {
+  if (!obj) return 2;
+  if (obj.role === 'chair') return 0;
+  if (obj.role === 'table') return 1;
+  if (isBorderObject(obj)) return 3;
+  return 2;
+}
+
+function enforceLayerOrder() {
+  const objs = canvas.getObjects();
+  if (objs.length <= 1) return;
+  const sorted = [...objs].sort((a, b) => getObjectLayerRank(a) - getObjectLayerRank(b));
+  sorted.forEach((obj, idx) => {
+    if (canvas.getObjects().indexOf(obj) !== idx) {
+      canvas.moveTo(obj, idx);
+    }
+  });
+}
+
+function getTableById(tableId) {
+  if (!tableId) return null;
+  return canvas.getObjects().find((o) => o.role === 'table' && o.tableId === tableId) || null;
+}
+
+function getSeatedChairs(tableId) {
+  if (!tableId) return [];
+  return canvas.getObjects().filter((o) => o.role === 'chair' && o.tableId === tableId);
+}
+
+function findOverlappingTable(chair) {
+  if (!chair) return null;
+  const chairBound = getShapeBounds(chair);
+  const cx = chairBound.left + chairBound.width / 2;
+  const cy = chairBound.top + chairBound.height / 2;
+  const tables = canvas.getObjects().filter((o) => o.role === 'table');
+
+  for (let i = tables.length - 1; i >= 0; i--) {
+    const table = tables[i];
+    const tb = getShapeBounds(table);
+    const centerInside = cx >= tb.left && cx <= tb.left + tb.width && cy >= tb.top && cy <= tb.top + tb.height;
+    const boxesOverlap = (
+      chairBound.left < tb.left + tb.width &&
+      chairBound.left + chairBound.width > tb.left &&
+      chairBound.top < tb.top + tb.height &&
+      chairBound.top + chairBound.height > tb.top
+    );
+    if (centerInside || boxesOverlap) {
+      return table;
+    }
+  }
+  return null;
+}
+
+function getTableWorldPose(table) {
+  if (table.group) {
+    const m = table.calcTransformMatrix();
+    const dec = fabric.util.qrDecompose(m);
+    return {
+      center: { x: m[4], y: m[5] },
+      angle: dec.angle,
+      scaleX: dec.scaleX,
+      scaleY: dec.scaleY
+    };
+  }
+  return {
+    center: table.getCenterPoint(),
+    angle: table.angle || 0,
+    scaleX: table.scaleX || 1,
+    scaleY: table.scaleY || 1
+  };
+}
+
+function placeChairRelativeToTable(chair, table, localX, localY, localAngle, pose) {
+  const { center, angle } = pose || getTableWorldPose(table);
+  const rad = fabric.util.degreesToRadians(angle);
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const worldX = center.x + (localX * cos - localY * sin);
+  const worldY = center.y + (localX * sin + localY * cos);
+  chair.set({
+    left: worldX,
+    top: worldY,
+    angle: ((angle + localAngle) % 360 + 360) % 360
+  });
+  chair.setCoords();
+  clampToBounds(chair);
+}
+
+function arrangeChairsAroundTable(table, { skipSet = null } = {}) {
+  if (!table || table.role !== 'table' || !table.tableId) return;
+  const chairs = getSeatedChairs(table.tableId);
+  const n = chairs.length;
+  if (n === 0) return;
+
+  const pose = getTableWorldPose(table);
+
+  if (table.type === 'ellipse') {
+    const rx = table.rx * pose.scaleX;
+    const ry = table.ry * pose.scaleY;
+    for (let i = 0; i < n; i++) {
+      const chair = chairs[i];
+      if (skipSet && skipSet.has(chair)) continue;
+      const chairH = (chair.type === 'ellipse' ? chair.ry * 2 : chair.height) * chair.scaleY;
+      const tuckOffset = chairH * 0.15;
+      const theta = (2 * Math.PI * i) / n - Math.PI / 2;
+      const lx = (rx + tuckOffset) * Math.cos(theta);
+      const ly = (ry + tuckOffset) * Math.sin(theta);
+      const localAngle = fabric.util.radiansToDegrees(theta) + 90;
+      placeChairRelativeToTable(chair, table, lx, ly, localAngle, pose);
+    }
+    return;
+  }
+
+  const w = table.width * pose.scaleX;
+  const h = table.height * pose.scaleY;
+  const placements = [];
+
+  if (n === 1) {
+    placements.push(w >= h ? { side: 'top', idx: 0, count: 1 } : { side: 'right', idx: 0, count: 1 });
+  } else if (n === 2) {
+    if (w >= h) {
+      placements.push({ side: 'top', idx: 0, count: 1 }, { side: 'bottom', idx: 0, count: 1 });
+    } else {
+      placements.push({ side: 'left', idx: 0, count: 1 }, { side: 'right', idx: 0, count: 1 });
+    }
+  } else {
+    const wide = w >= h;
+    const endCount = n >= 6 ? 2 : (n % 2 === 1 && Math.max(w, h) < Math.min(w, h) * 2.2 ? 1 : 0);
+    const longTotal = n - endCount;
+    const sideA = Math.ceil(longTotal / 2);
+    const sideB = Math.floor(longTotal / 2);
+    const endA = Math.ceil(endCount / 2);
+    const endB = Math.floor(endCount / 2);
+
+    if (wide) {
+      for (let i = 0; i < sideA; i++) placements.push({ side: 'top', idx: i, count: sideA });
+      for (let i = 0; i < sideB; i++) placements.push({ side: 'bottom', idx: i, count: sideB });
+      for (let i = 0; i < endA; i++) placements.push({ side: 'left', idx: i, count: endA });
+      for (let i = 0; i < endB; i++) placements.push({ side: 'right', idx: i, count: endB });
+    } else {
+      for (let i = 0; i < sideA; i++) placements.push({ side: 'left', idx: i, count: sideA });
+      for (let i = 0; i < sideB; i++) placements.push({ side: 'right', idx: i, count: sideB });
+      for (let i = 0; i < endA; i++) placements.push({ side: 'top', idx: i, count: endA });
+      for (let i = 0; i < endB; i++) placements.push({ side: 'bottom', idx: i, count: endB });
+    }
+  }
+
+  chairs.forEach((chair, i) => {
+    if (skipSet && skipSet.has(chair)) return;
+    const p = placements[i];
+    const chairH = (chair.type === 'ellipse' ? chair.ry * 2 : chair.height) * chair.scaleY;
+    const tuckOffset = chairH * 0.15;
+    const frac = (p.idx + 1) / (p.count + 1) - 0.5;
+    let lx = 0;
+    let ly = 0;
+    let localAngle = 0;
+    if (p.side === 'top') {
+      lx = frac * w;
+      ly = -(h / 2 + tuckOffset);
+      localAngle = 180;
+    } else if (p.side === 'bottom') {
+      lx = frac * w;
+      ly = h / 2 + tuckOffset;
+      localAngle = 0;
+    } else if (p.side === 'left') {
+      lx = -(w / 2 + tuckOffset);
+      ly = frac * h;
+      localAngle = 90;
+    } else {
+      lx = w / 2 + tuckOffset;
+      ly = frac * h;
+      localAngle = 270;
+    }
+    placeChairRelativeToTable(chair, table, lx, ly, localAngle, pose);
+  });
+}
+
+function handleChairPlacement(chair) {
+  if (!chair || chair.role !== 'chair') return false;
+  const hitTable = findOverlappingTable(chair);
+  const prevTableId = chair.tableId;
+  let snapped = false;
+
+  if (hitTable) {
+    const limit = Number(hitTable.seatLimit) || 6;
+    const otherChairs = getSeatedChairs(hitTable.tableId).filter((c) => c !== chair);
+    if (chair.tableId !== hitTable.tableId && otherChairs.length >= limit) {
+      chair.tableId = null;
+      const tb = getShapeBounds(hitTable);
+      const cb = getShapeBounds(chair);
+      chair.set({
+        left: Math.min(CANVAS_BASE_WIDTH - cb.width / 2, tb.left + tb.width + cb.width / 2 + 8),
+        top: tb.top + tb.height / 2
+      });
+      chair.setCoords();
+      clampToBounds(chair);
+      if (typeof setSaveStatus === 'function') {
+        setSaveStatus(`Table full (${limit}/${limit} seats)`, 'is-error');
+      }
+    } else {
+      chair.tableId = hitTable.tableId;
+      arrangeChairsAroundTable(hitTable);
+      snapped = true;
+    }
+    if (prevTableId && prevTableId !== hitTable.tableId) {
+      const prevTable = getTableById(prevTableId);
+      if (prevTable) arrangeChairsAroundTable(prevTable);
+    }
+  } else if (prevTableId) {
+    chair.tableId = null;
+    const prevTable = getTableById(prevTableId);
+    if (prevTable) arrangeChairsAroundTable(prevTable);
+  }
+  return snapped;
+}
+
 function updateUnitLabels() {
   document.querySelectorAll('[data-unit-label]').forEach((el) => {
     el.textContent = roomUnit;
@@ -73,27 +512,37 @@ function updateRulersAndScaleBar() {
   const scaleLabel = document.getElementById('scale-bar-label');
   const stepPx = pixelsPerUnit * canvasZoom;
 
+  const vt = canvas.viewportTransform || [canvasZoom, 0, 0, canvasZoom, WALL_PAD * canvasZoom, WALL_PAD * canvasZoom];
+  const offsetX = vt[4];
+  const offsetY = vt[5];
+
   if (rulerTop) {
-    rulerTop.style.width = `${canvas.getWidth()}px`;
+    const rw = canvas.getWidth();
+    rulerTop.style.width = `${rw}px`;
     rulerTop.innerHTML = '';
     const tickStep = roomWidth > 60 ? 10 : roomWidth > 30 ? 5 : roomWidth > 16 ? 2 : 1;
     for (let u = 0; u <= roomWidth; u += tickStep) {
+      const x = offsetX + u * stepPx;
+      if (x < 0 || x > rw) continue;
       const tick = document.createElement('span');
       tick.className = 'ruler-tick-x';
-      tick.style.left = `${u * stepPx}px`;
+      tick.style.left = `${x}px`;
       tick.textContent = u;
       rulerTop.appendChild(tick);
     }
   }
 
   if (rulerLeft) {
-    rulerLeft.style.height = `${canvas.getHeight()}px`;
+    const rh = canvas.getHeight();
+    rulerLeft.style.height = `${rh}px`;
     rulerLeft.innerHTML = '';
     const tickStep = roomLength > 60 ? 10 : roomLength > 30 ? 5 : roomLength > 16 ? 2 : 1;
     for (let u = 0; u <= roomLength; u += tickStep) {
+      const y = offsetY + u * stepPx;
+      if (y < 0 || y > rh) continue;
       const tick = document.createElement('span');
       tick.className = 'ruler-tick-y';
-      tick.style.top = `${u * stepPx}px`;
+      tick.style.top = `${y}px`;
       tick.textContent = u;
       rulerLeft.appendChild(tick);
     }
@@ -147,12 +596,23 @@ function recomputeRoomMetrics({ rescaleObjects = true } = {}) {
           scaleY: 1
         });
         obj.initDimensions();
+      } else if (obj.type === 'group') {
+        obj.set({
+          scaleX: (obj.scaleX || 1) * factor,
+          scaleY: (obj.scaleY || 1) * factor
+        });
       }
       obj.setCoords();
     });
   }
 
-  canvas.getObjects().forEach((obj) => clampToBounds(obj));
+  canvas.getObjects().forEach((obj) => {
+    if (isBorderObject(obj)) {
+      snapToBorder(obj, null, obj.borderSide || null);
+    } else {
+      clampToBounds(obj);
+    }
+  });
   updateUnitLabels();
   resizeCanvas();
   updatePropertiesPanel();
@@ -167,23 +627,132 @@ function updateGridVisuals() {
   container.style.setProperty('--grid-major-size', `${pixelsPerUnit * majorUnits * canvasZoom}px`);
 }
 
+function updateZoomLabel() {
+  const btnZoomReset = document.getElementById('btn-zoom-reset');
+  if (btnZoomReset) {
+    btnZoomReset.textContent = `${Math.round(userZoom * 100)}%`;
+  }
+}
+
+function applyCanvasViewport() {
+  canvasZoom = baseScale * userZoom;
+  canvas.setViewportTransform([
+    canvasZoom,
+    0,
+    0,
+    canvasZoom,
+    WALL_PAD * canvasZoom + panX,
+    WALL_PAD * canvasZoom + panY
+  ]);
+  updateGridVisuals();
+  updateRulersAndScaleBar();
+  updateZoomLabel();
+  canvas.calcOffset();
+  canvas.requestRenderAll();
+}
+
+function setUserZoom(nextZoom, clientX = null, clientY = null) {
+  const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+  if (Math.abs(clamped - 1) < 0.02 && clientX === null) {
+    userZoom = 1;
+    panX = 0;
+    panY = 0;
+    applyCanvasViewport();
+    return;
+  }
+
+  const el = canvas.upperCanvasEl || canvas.lowerCanvasEl;
+  const rect = el ? el.getBoundingClientRect() : null;
+  const mx = clientX !== null && rect ? clientX - rect.left : canvas.getWidth() / 2;
+  const my = clientY !== null && rect ? clientY - rect.top : canvas.getHeight() / 2;
+
+  const vt = canvas.viewportTransform;
+  const wx = (mx - vt[4]) / vt[0];
+  const wy = (my - vt[5]) / vt[3];
+
+  userZoom = clamped;
+  const nextScale = baseScale * userZoom;
+  if (Math.abs(userZoom - 1) < 0.02 && userZoom === 1) {
+    panX = 0;
+    panY = 0;
+  } else {
+    panX = (mx - wx * nextScale) - WALL_PAD * nextScale;
+    panY = (my - wy * nextScale) - WALL_PAD * nextScale;
+  }
+  applyCanvasViewport();
+}
+
 function resizeCanvas() {
   const wrapper = document.querySelector('.canvas-wrapper');
   if (!wrapper) return;
   const padding = 56;
   const availableWidth = wrapper.clientWidth - padding;
   if (availableWidth <= 0) return;
-  const scale = Math.min(1, availableWidth / CANVAS_BASE_WIDTH);
-  canvasZoom = scale;
+  const totalBaseW = CANVAS_BASE_WIDTH + WALL_PAD * 2;
+  const totalBaseH = CANVAS_BASE_HEIGHT + WALL_PAD * 2;
+  baseScale = Math.min(1, availableWidth / totalBaseW);
   canvas.setDimensions({
-    width: Math.round(CANVAS_BASE_WIDTH * scale),
-    height: Math.round(CANVAS_BASE_HEIGHT * scale)
+    width: Math.round(totalBaseW * baseScale),
+    height: Math.round(totalBaseH * baseScale)
   });
-  canvas.setZoom(scale);
-  updateGridVisuals();
-  updateRulersAndScaleBar();
-  canvas.calcOffset();
-  canvas.requestRenderAll();
+  applyCanvasViewport();
+}
+
+const zoomTargetEl = canvas.upperCanvasEl || canvas.wrapperEl;
+if (zoomTargetEl) {
+  zoomTargetEl.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    setUserZoom(userZoom * factor, e.clientX, e.clientY);
+  }, { passive: false });
+}
+
+let isPanning = false;
+let panLastX = 0;
+let panLastY = 0;
+if (zoomTargetEl) {
+  zoomTargetEl.addEventListener('mousedown', (e) => {
+    if (e.button === 1 || (e.button === 0 && e.altKey)) {
+      e.preventDefault();
+      isPanning = true;
+      panLastX = e.clientX;
+      panLastY = e.clientY;
+      canvas.selection = false;
+      zoomTargetEl.style.cursor = 'grabbing';
+    }
+  });
+  zoomTargetEl.addEventListener('auxclick', (e) => {
+    if (e.button === 1) e.preventDefault();
+  });
+}
+window.addEventListener('mousemove', (e) => {
+  if (!isPanning) return;
+  panX += e.clientX - panLastX;
+  panY += e.clientY - panLastY;
+  panLastX = e.clientX;
+  panLastY = e.clientY;
+  applyCanvasViewport();
+});
+window.addEventListener('mouseup', () => {
+  if (isPanning) {
+    isPanning = false;
+    canvas.selection = true;
+    if (zoomTargetEl) zoomTargetEl.style.cursor = '';
+  }
+});
+
+const btnZoomIn = document.getElementById('btn-zoom-in');
+const btnZoomOut = document.getElementById('btn-zoom-out');
+const btnZoomReset = document.getElementById('btn-zoom-reset');
+if (btnZoomIn) btnZoomIn.addEventListener('click', () => setUserZoom(userZoom * 1.2));
+if (btnZoomOut) btnZoomOut.addEventListener('click', () => setUserZoom(userZoom / 1.2));
+if (btnZoomReset) {
+  btnZoomReset.addEventListener('click', () => {
+    userZoom = 1;
+    panX = 0;
+    panY = 0;
+    applyCanvasViewport();
+  });
 }
 
 const resizeObserver = new ResizeObserver(() => {
@@ -198,7 +767,7 @@ window.addEventListener('resize', resizeCanvas);
 const undoStack = [];
 const redoStack = [];
 const MAX_HISTORY = 50;
-const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset', 'boxHeight'];
+const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset', 'boxHeight', 'role', 'tableId', 'seatLimit', 'borderSide', 'doorStyle', 'swing'];
 let isHistoryProcessing = false;
 let isInitializing = true;
 
@@ -237,6 +806,8 @@ function undo() {
   redoStack.push(currentState);
   const prevState = undoStack[undoStack.length - 1];
   canvas.loadFromJSON(prevState, () => {
+    canvas.getObjects().forEach(applyBorderControls);
+    enforceLayerOrder();
     resizeCanvas();
     canvas.renderAll();
     isHistoryProcessing = false;
@@ -252,6 +823,8 @@ function redo() {
   const nextState = redoStack.pop();
   undoStack.push(nextState);
   canvas.loadFromJSON(nextState, () => {
+    canvas.getObjects().forEach(applyBorderControls);
+    enforceLayerOrder();
     resizeCanvas();
     canvas.renderAll();
     isHistoryProcessing = false;
@@ -278,7 +851,7 @@ function bindPaletteDrag(item, getPayload) {
   item.addEventListener('dragstart', (e) => {
     const payload = getPayload();
     e.dataTransfer.effectAllowed = 'copy';
-    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+    e.dataTransfer.setData('application/x-venueflow-palette', JSON.stringify(payload));
 
     const preview = item.querySelector('.card-preview svg, svg, .card-preview');
     if (preview && e.dataTransfer.setDragImage) {
@@ -290,40 +863,51 @@ function bindPaletteDrag(item, getPayload) {
 
 document.querySelectorAll('.palette-card[data-type]').forEach((item) => {
   const type = item.dataset.type || item.getAttribute('data-type');
-  bindPaletteDrag(item, () => (
-    type === 'text'
-      ? { shapeType: 'text' }
-      : { shapeType: type === 'circle' ? 'circle' : 'polygon', sides: 4 }
-  ));
+  bindPaletteDrag(item, () => {
+    if (['text', 'round-table', 'banquet-table', 'table', 'chair', 'entrance', 'window', 'person'].includes(type)) {
+      return { shapeType: type };
+    }
+    return { shapeType: type === 'circle' ? 'circle' : 'polygon', sides: 4 };
+  });
 });
 
 const dropTarget = document.querySelector('.canvas-wrapper') || canvas.wrapperEl;
 
 dropTarget.addEventListener('dragover', (e) => {
+  if (!e.dataTransfer.types.includes('application/x-venueflow-palette')) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'copy';
 });
 
 dropTarget.addEventListener('drop', async (e) => {
+  const raw = e.dataTransfer.getData('application/x-venueflow-palette');
+  if (!raw) return;
   e.preventDefault();
 
-  const raw = e.dataTransfer.getData('text/plain');
   let payload;
   try {
     payload = JSON.parse(raw);
   } catch {
-    payload = raw === 'text'
-      ? { shapeType: 'text' }
-      : { shapeType: raw === 'circle' ? 'circle' : 'polygon', sides: 4 };
+    return;
   }
 
   const pointer = canvas.getPointer(e);
-  const shape = createShape(pointer.x, pointer.y, payload);
 
-  if (shape) {
+  const finalizeDrop = async (shape) => {
+    if (!shape) return;
     canvas.add(shape);
-    clampToBounds(shape);
-    canvas.setActiveObject(shape);
+    if (isBorderObject(shape)) {
+      snapToBorder(shape, pointer);
+    } else {
+      clampToBounds(shape);
+    }
+    const snapped = shape.role === 'chair' ? handleChairPlacement(shape) : false;
+    enforceLayerOrder();
+    if (snapped) {
+      canvas.discardActiveObject();
+    } else {
+      canvas.setActiveObject(shape);
+    }
     canvas.requestRenderAll();
     saveState();
 
@@ -343,7 +927,25 @@ dropTarget.addEventListener('drop', async (e) => {
       }
       await refreshObjectLists();
     }
+  };
+
+  if (payload.shapeType === 'group' && payload.groupData) {
+    fabric.util.enlivenObjects([payload.groupData], ([grp]) => {
+      if (!grp) return;
+      grp.set({
+        left: pointer.x,
+        top: pointer.y,
+        name: payload.name || grp.name || 'Group'
+      });
+      applyBorderControls(grp);
+      grp.setCoords();
+      finalizeDrop(grp);
+    });
+    return;
   }
+
+  const shape = createShape(pointer.x, pointer.y, payload);
+  await finalizeDrop(shape);
 });
 
 let clipboard = null;
@@ -380,14 +982,29 @@ function pasteObject(targetX, targetY) {
     if (cloned.type === 'activeSelection') {
       cloned.canvas = canvas;
       cloned.forEachObject((obj) => {
+        if (obj.role === 'table') obj.tableId = generateTableId();
+        if (obj.role === 'chair') obj.tableId = null;
         canvas.add(obj);
-        clampToBounds(obj);
+        if (isBorderObject(obj)) {
+          applyBorderControls(obj);
+          snapToBorder(obj);
+        } else {
+          clampToBounds(obj);
+        }
       });
       cloned.setCoords();
     } else {
+      if (cloned.role === 'table') cloned.tableId = generateTableId();
+      if (cloned.role === 'chair') cloned.tableId = null;
       canvas.add(cloned);
-      clampToBounds(cloned);
+      if (isBorderObject(cloned)) {
+        applyBorderControls(cloned);
+        snapToBorder(cloned);
+      } else {
+        clampToBounds(cloned);
+      }
     }
+    enforceLayerOrder();
     canvas.setActiveObject(cloned);
     canvas.requestRenderAll();
     saveState();
@@ -399,7 +1016,24 @@ function pasteObject(targetX, targetY) {
 function deleteSelected() {
   const activeObjects = canvas.getActiveObjects();
   if (activeObjects && activeObjects.length) {
-    activeObjects.forEach((obj) => canvas.remove(obj));
+    const deletedTableIds = new Set();
+    const affectedTableIds = new Set();
+    activeObjects.forEach((obj) => {
+      if (obj.role === 'table' && obj.tableId) deletedTableIds.add(obj.tableId);
+      if (obj.role === 'chair' && obj.tableId) affectedTableIds.add(obj.tableId);
+      canvas.remove(obj);
+    });
+    canvas.getObjects().forEach((obj) => {
+      if (obj.role === 'chair' && obj.tableId && deletedTableIds.has(obj.tableId)) {
+        obj.tableId = null;
+      }
+    });
+    affectedTableIds.forEach((tid) => {
+      if (!deletedTableIds.has(tid)) {
+        const table = getTableById(tid);
+        if (table) arrangeChairsAroundTable(table);
+      }
+    });
     canvas.discardActiveObject();
     canvas.requestRenderAll();
     saveState();
@@ -450,9 +1084,38 @@ window.addEventListener('keydown', (e) => {
     redo();
     return;
   }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'g') {
+    e.preventDefault();
+    groupSelected();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
+    e.preventDefault();
+    ungroupSelected();
+    return;
+  }
 });
 
+function syncSelectionTables(target) {
+  if (!target) return;
+  if (target.role === 'table') {
+    arrangeChairsAroundTable(target);
+  } else if (target.type === 'activeSelection') {
+    const objs = target.getObjects();
+    const skipSet = new Set(objs);
+    objs.forEach((obj) => {
+      if (obj.role === 'table') {
+        arrangeChairsAroundTable(obj, { skipSet });
+      }
+    });
+  }
+}
+
 canvas.on('object:moving', (e) => {
+  if (isBorderObject(e.target)) {
+    snapToBorder(e.target, e.pointer);
+    return;
+  }
   if (snapToGrid && e.target) {
     e.target.set({
       left: Math.round(e.target.left / GRID_SIZE) * GRID_SIZE,
@@ -460,9 +1123,11 @@ canvas.on('object:moving', (e) => {
     });
   }
   clampToBounds(e.target);
+  syncSelectionTables(e.target);
 });
 
-canvas.on('object:rotating', () => {
+canvas.on('object:rotating', (e) => {
+  syncSelectionTables(e.target);
   updatePropertiesPanel();
 });
 
@@ -510,6 +1175,43 @@ canvas.on('object:scaling', (e) => {
   const anchor = target.getPointByOrigin(originX, originY);
   const { pastX, pastY } = isPointerPastAnchor(target, e.pointer, originX, originY);
   const minSize = 20;
+
+  if (isBorderObject(target)) {
+    const start = target._transformStart || { width: target.width };
+    const side = target.borderSide || 'top';
+    const isHoriz = side === 'top' || side === 'bottom';
+    const wallLen = isHoriz ? CANVAS_BASE_WIDTH : CANVAS_BASE_HEIGHT;
+    const local = e.pointer
+      ? target.toLocalPoint(new fabric.Point(e.pointer.x, e.pointer.y), originX, originY)
+      : null;
+    const rawW = local ? (originX === 'left' ? local.x : -local.x) : (start.width * target.scaleX);
+    let desiredW = pastX ? minSize : Math.max(minSize, Math.min(wallLen, rawW));
+
+    const anchorCoord = isHoriz ? anchor.x : anchor.y;
+    const dirSign = (
+      (side === 'top' && originX === 'left') ||
+      (side === 'bottom' && originX === 'right') ||
+      (side === 'right' && originX === 'left') ||
+      (side === 'left' && originX === 'right')
+    ) ? 1 : -1;
+    const maxTowardEnd = dirSign > 0 ? (wallLen - anchorCoord) : anchorCoord;
+    desiredW = Math.max(minSize, Math.min(desiredW, maxTowardEnd));
+
+    const pts = getRegularPolygonPoints(4, desiredW, target.height);
+    target.set({
+      points: pts,
+      width: desiredW,
+      scaleX: 1,
+      scaleY: 1,
+      flipX: false,
+      flipY: false,
+      pathOffset: { x: 0, y: 0 }
+    });
+    target.setPositionByOrigin(anchor, originX, originY);
+    target.setCoords();
+    updatePropertiesPanel();
+    return;
+  }
 
   if (target.type === 'textbox') {
     const start = target._transformStart || { width: target.width, height: target.height, boxHeight: target.boxHeight || target.height };
@@ -560,6 +1262,25 @@ canvas.on('object:scaling', (e) => {
       target.flipX = false;
       target.scaleX = minSize / target.width;
     }
+    if (isBorderObject(target)) {
+      target.flipY = false;
+      target.scaleY = 1;
+    } else {
+      if (target.flipY || pastY || target.height * target.scaleY < minSize) {
+        target.flipY = false;
+        target.scaleY = minSize / target.height;
+      }
+      if (['ml', 'mr', 'mt', 'mb'].includes(e.transform?.corner)) {
+        target.ratioLocked = false;
+        target.lockUniScaling = false;
+        if (propRatioLock) propRatioLock.checked = false;
+      }
+    }
+  } else if (target.type === 'group') {
+    if (target.flipX || pastX || target.width * target.scaleX < minSize) {
+      target.flipX = false;
+      target.scaleX = minSize / target.width;
+    }
     if (target.flipY || pastY || target.height * target.scaleY < minSize) {
       target.flipY = false;
       target.scaleY = minSize / target.height;
@@ -597,6 +1318,9 @@ canvas.on('object:scaling', (e) => {
 
   if (isWithinCanvasBounds(target)) {
     target._lastValidScale = { scaleX: target.scaleX, scaleY: target.scaleY };
+  }
+  if (target.role === 'table') {
+    arrangeChairsAroundTable(target);
   }
   updatePropertiesPanel();
 });
@@ -684,7 +1408,21 @@ canvas.on('object:modified', (e) => {
     });
     target.initDimensions();
   }
-  clampToBounds(target);
+  if (isBorderObject(target)) {
+    snapToBorder(target, null, target.borderSide || null);
+  } else {
+    clampToBounds(target);
+  }
+  if (target.role === 'table') {
+    arrangeChairsAroundTable(target);
+  } else if (target.role === 'chair') {
+    if (handleChairPlacement(target)) {
+      canvas.discardActiveObject();
+    }
+  } else if (target.type === 'activeSelection') {
+    syncSelectionTables(target);
+  }
+  enforceLayerOrder();
   canvas.requestRenderAll();
   saveState();
   updatePropertiesPanel();
@@ -732,15 +1470,55 @@ canvas.on('text:editing:exited', (e) => {
   saveState();
 });
 
+function syncDeselectedChairs(deselected) {
+  if (!Array.isArray(deselected) || deselected.length <= 1) return;
+  const deselectedSet = new Set(deselected);
+  let changed = false;
+  deselected.forEach((obj) => {
+    if (obj.role === 'chair') {
+      const table = getTableById(obj.tableId);
+      if (!table || !deselectedSet.has(table)) {
+        handleChairPlacement(obj);
+        changed = true;
+      }
+    }
+  });
+  if (changed) {
+    enforceLayerOrder();
+    canvas.requestRenderAll();
+  }
+}
+
+function stripBorderObjectsFromGroupSelection() {
+  const active = canvas.getActiveObject();
+  if (!active || active.type !== 'activeSelection') return false;
+  const objs = active.getObjects();
+  if (!objs.some(isBorderObject)) return false;
+
+  const kept = objs.filter((o) => !isBorderObject(o));
+  canvas.discardActiveObject();
+  if (kept.length > 1) {
+    canvas.setActiveObject(new fabric.ActiveSelection(kept, { canvas }));
+  } else if (kept.length === 1) {
+    canvas.setActiveObject(kept[0]);
+  }
+  canvas.requestRenderAll();
+  return true;
+}
+
 canvas.on('selection:created', () => {
+  if (stripBorderObjectsFromGroupSelection()) return;
   updatePropertiesPanel();
   updateContextMenuState();
 });
-canvas.on('selection:updated', () => {
+canvas.on('selection:updated', (e) => {
+  syncDeselectedChairs(e.deselected);
+  if (stripBorderObjectsFromGroupSelection()) return;
   updatePropertiesPanel();
   updateContextMenuState();
 });
-canvas.on('selection:cleared', () => {
+canvas.on('selection:cleared', (e) => {
+  syncDeselectedChairs(e.deselected);
   updatePropertiesPanel();
   updateContextMenuState();
   updateHistoryButtons();
@@ -754,7 +1532,41 @@ const ctxUndo = document.getElementById('ctx-undo');
 const ctxRedo = document.getElementById('ctx-redo');
 const ctxCopy = document.getElementById('ctx-copy');
 const ctxPaste = document.getElementById('ctx-paste');
+const ctxGroup = document.getElementById('ctx-group');
+const ctxUngroup = document.getElementById('ctx-ungroup');
 const ctxDelete = document.getElementById('ctx-delete');
+
+function groupSelected() {
+  const active = canvas.getActiveObject();
+  if (!active || active.type !== 'activeSelection') return;
+  const group = active.toGroup();
+  group.set({
+    name: 'Group',
+    ratioLocked: true,
+    lockUniScaling: true
+  });
+  applyBorderControls(group);
+  enforceLayerOrder();
+  canvas.setActiveObject(group);
+  canvas.requestRenderAll();
+  saveState();
+  updatePropertiesPanel();
+  updateContextMenuState();
+}
+
+function ungroupSelected() {
+  const active = canvas.getActiveObject();
+  if (!active || active.type !== 'group') return;
+  const selection = active.toActiveSelection();
+  selection.forEachObject((obj) => {
+    applyBorderControls(obj);
+  });
+  enforceLayerOrder();
+  canvas.requestRenderAll();
+  saveState();
+  updatePropertiesPanel();
+  updateContextMenuState();
+}
 
 function hideContextMenu() {
   if (ctxMenu) ctxMenu.style.display = 'none';
@@ -772,13 +1584,18 @@ function updateHistoryButtons() {
 }
 
 function updateContextMenuState() {
-  const hasSelection = !!canvas.getActiveObject();
+  const active = canvas.getActiveObject();
+  const hasSelection = !!active;
+  const canGroup = !!(active && active.type === 'activeSelection');
+  const canUngroup = !!(active && active.type === 'group');
   const canUndo = undoStack.length > 1;
   const canRedo = redoStack.length > 0;
   if (ctxUndo) ctxUndo.disabled = !canUndo;
   if (ctxRedo) ctxRedo.disabled = !canRedo;
   if (ctxCopy) ctxCopy.disabled = !hasSelection;
   if (ctxPaste) ctxPaste.disabled = !clipboard;
+  if (ctxGroup) ctxGroup.disabled = !canGroup;
+  if (ctxUngroup) ctxUngroup.disabled = !canUngroup;
   if (ctxDelete) ctxDelete.disabled = !hasSelection;
 }
 
@@ -787,7 +1604,10 @@ canvas.upperCanvasEl.addEventListener('contextmenu', (e) => {
   const pointer = canvas.getPointer(e);
   lastRightClickPointer = pointer;
   const target = canvas.findTarget(e);
-  if (target) {
+  const currentActive = canvas.getActiveObject();
+  if (currentActive && currentActive.type === 'activeSelection' && currentActive.containsPoint(pointer)) {
+    // Keep the multi-selection intact so Group is available
+  } else if (target) {
     if (canvas.getActiveObject() !== target) {
       canvas.setActiveObject(target);
       canvas.requestRenderAll();
@@ -858,6 +1678,20 @@ if (ctxPaste) {
   });
 }
 
+if (ctxGroup) {
+  ctxGroup.addEventListener('click', () => {
+    groupSelected();
+    hideContextMenu();
+  });
+}
+
+if (ctxUngroup) {
+  ctxUngroup.addEventListener('click', () => {
+    ungroupSelected();
+    hideContextMenu();
+  });
+}
+
 if (ctxDelete) {
   ctxDelete.addEventListener('click', () => {
     deleteSelected();
@@ -883,6 +1717,13 @@ const propWidth = document.getElementById('prop-width');
 const propLength = document.getElementById('prop-length');
 const propSides = document.getElementById('prop-sides');
 const sidesGroup = document.getElementById('prop-sides-group');
+const tableGroup = document.getElementById('prop-table-group');
+const propSeatLimit = document.getElementById('prop-seat-limit');
+const propSeatCount = document.getElementById('prop-seat-count');
+const doorGroup = document.getElementById('prop-door-group');
+const propDoorStyle = document.getElementById('prop-door-style');
+const propDoorSwing = document.getElementById('prop-door-swing');
+const rotationGroup = document.getElementById('prop-rotation-group');
 const propRotation = document.getElementById('prop-rotation');
 const propRatioLock = document.getElementById('prop-ratio-lock');
 const ratioGroup = document.getElementById('prop-ratio-group');
@@ -890,7 +1731,11 @@ const ratioGroup = document.getElementById('prop-ratio-group');
 function updatePreview(active) {
   if (!propPreview || !active) return;
   const maxW = 24, maxH = 16;
-  if (active.type === 'polygon') {
+  if (active.role === 'person') {
+    propPreview.innerHTML = `<svg width="${maxW}" height="${maxH}" viewBox="0 0 ${maxW} ${maxH}" fill="none"><ellipse cx="${maxW / 2}" cy="11" rx="7" ry="4" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.2"/><circle cx="${maxW / 2}" cy="5" r="3" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.2"/></svg>`;
+  } else if (active.type === 'group') {
+    propPreview.innerHTML = `<svg width="${maxW}" height="${maxH}" viewBox="0 0 ${maxW} ${maxH}" fill="none"><rect x="3" y="3" width="10" height="10" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/><circle cx="16" cy="8" r="5" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/></svg>`;
+  } else if (active.type === 'polygon') {
     const w = active.width * active.scaleX;
     const h = active.height * active.scaleY;
     const scale = Math.min((maxW - 2) / w, (maxH - 2) / h);
@@ -1000,9 +1845,42 @@ function setShapeDimension(active, isWidth, val) {
       active.initDimensions();
       if (document.activeElement !== propLength) propLength.value = formatUnits(pxToUnits(active.height));
     }
+  } else if (active.type === 'group') {
+    const baseW = Math.max(1, active.width);
+    const baseH = Math.max(1, active.height);
+    if (active.ratioLocked !== false) {
+      const currentW = baseW * active.scaleX;
+      const currentH = baseH * active.scaleY;
+      const ratio = currentW > 0 ? (currentH / currentW) : 1;
+      let wVal = isWidth ? val : (ratio > 0 ? val / ratio : val);
+      let hVal = isWidth ? val * ratio : val;
+      if (wVal > CANVAS_BASE_WIDTH) {
+        wVal = CANVAS_BASE_WIDTH;
+        hVal = wVal * ratio;
+      }
+      if (hVal > CANVAS_BASE_HEIGHT) {
+        hVal = CANVAS_BASE_HEIGHT;
+        wVal = ratio > 0 ? hVal / ratio : hVal;
+      }
+      wVal = Math.max(20, wVal);
+      hVal = Math.max(20, hVal);
+      active.set({ scaleX: wVal / baseW, scaleY: hVal / baseH });
+      if (document.activeElement !== propWidth) propWidth.value = formatUnits(pxToUnits(wVal));
+      if (document.activeElement !== propLength) propLength.value = formatUnits(pxToUnits(hVal));
+    } else {
+      const clamped = Math.max(20, Math.min(isWidth ? CANVAS_BASE_WIDTH : CANVAS_BASE_HEIGHT, val));
+      active.set(isWidth ? 'scaleX' : 'scaleY', clamped / (isWidth ? baseW : baseH));
+    }
   }
   active.setCoords();
-  clampToBounds(active);
+  if (isBorderObject(active)) {
+    snapToBorder(active, null, active.borderSide || null);
+  } else {
+    clampToBounds(active);
+  }
+  if (active.role === 'table') {
+    arrangeChairsAroundTable(active);
+  }
   canvas.requestRenderAll();
   updatePreview(active);
 }
@@ -1022,7 +1900,14 @@ function setPolygonSides(active, val) {
     pathOffset: { x: 0, y: 0 }
   });
   active.setCoords();
-  clampToBounds(active);
+  if (isBorderObject(active)) {
+    snapToBorder(active, null, active.borderSide || null);
+  } else {
+    clampToBounds(active);
+  }
+  if (active.role === 'table') {
+    arrangeChairsAroundTable(active);
+  }
   canvas.requestRenderAll();
   updatePreview(active);
 }
@@ -1132,13 +2017,21 @@ if (propShapeType) {
       sides: active.sides || 4,
       name: nextName,
       ratioLocked: active.ratioLocked !== false,
-      angle: active.angle || 0
+      angle: active.angle || 0,
+      role: active.role,
+      tableId: active.tableId,
+      seatLimit: active.seatLimit,
+      fill: active.fill
     });
 
     const idx = canvas.getObjects().indexOf(active);
     canvas.remove(active);
     canvas.insertAt(replacement, idx >= 0 ? idx : canvas.getObjects().length);
     clampToBounds(replacement);
+    if (replacement.role === 'table') {
+      arrangeChairsAroundTable(replacement);
+    }
+    enforceLayerOrder();
     canvas.setActiveObject(replacement);
     canvas.requestRenderAll();
     updatePropertiesPanel();
@@ -1156,6 +2049,9 @@ if (propRotation) {
     active.set('angle', normalized);
     active.setCoords();
     clampToBounds(active);
+    if (active.role === 'table') {
+      arrangeChairsAroundTable(active);
+    }
     canvas.requestRenderAll();
   };
   propRotation.addEventListener('input', applyRotation);
@@ -1255,6 +2151,73 @@ if (propTextBg) {
   });
 }
 
+if (propSeatLimit) {
+  const applySeatLimit = (finalize) => {
+    const active = canvas.getActiveObject();
+    if (!active || active.role !== 'table') return;
+    let val = parseInt(propSeatLimit.value, 10);
+    if (isNaN(val)) {
+      if (finalize) {
+        val = 6;
+        propSeatLimit.value = '6';
+      } else {
+        return;
+      }
+    }
+    val = Math.max(1, Math.min(20, val));
+    if (finalize) propSeatLimit.value = String(val);
+    active.seatLimit = val;
+    const seated = getSeatedChairs(active.tableId);
+    if (seated.length > val) {
+      seated.slice(val).forEach((chair) => {
+        chair.tableId = null;
+      });
+    }
+    arrangeChairsAroundTable(active);
+    if (propSeatCount) {
+      const nextCount = getSeatedChairs(active.tableId).length;
+      propSeatCount.textContent = `Seated: ${nextCount} / ${val}`;
+    }
+    canvas.requestRenderAll();
+  };
+  propSeatLimit.addEventListener('input', () => applySeatLimit(false));
+  propSeatLimit.addEventListener('change', () => {
+    applySeatLimit(true);
+    saveState();
+  });
+}
+
+if (propDoorStyle) {
+  propDoorStyle.addEventListener('change', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.role !== 'entrance') return;
+    const style = propDoorStyle.value;
+    active.doorStyle = (style === 'double' || style === 'none') ? style : 'single';
+    if (propDoorSwing) {
+      propDoorSwing.disabled = active.doorStyle === 'none';
+    }
+    if (active.doorStyle === 'double' && active.width < metersToPx(1.2)) {
+      const nextW = metersToPx(1.6);
+      const pts = getRegularPolygonPoints(4, nextW, active.height);
+      active.set({ points: pts, width: nextW, scaleX: 1, scaleY: 1, pathOffset: { x: 0, y: 0 } });
+      snapToBorder(active, null, active.borderSide || null);
+      if (document.activeElement !== propWidth) propWidth.value = formatUnits(pxToUnits(nextW));
+    }
+    canvas.requestRenderAll();
+    saveState();
+  });
+}
+
+if (propDoorSwing) {
+  propDoorSwing.addEventListener('change', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.role !== 'entrance') return;
+    active.swing = propDoorSwing.value === 'out' ? 'out' : 'in';
+    canvas.requestRenderAll();
+    saveState();
+  });
+}
+
 function updatePropertiesPanel() {
   const active = canvas.getActiveObject();
   if (!noSel || !selProp) return;
@@ -1265,17 +2228,25 @@ function updatePropertiesPanel() {
   if (!isSingle) return;
 
   const isText = active.type === 'textbox';
+  const isGroup = active.type === 'group';
+  const isTable = active.role === 'table';
+  const isChair = active.role === 'chair';
+  const isPerson = active.role === 'person';
+  const isBorder = isBorderObject(active);
   const isPolygon = active.type === 'polygon';
   const isCircle = active.type === 'ellipse';
 
   if (document.activeElement !== propName) {
-    propName.value = active.name || (isText ? 'Text' : (isPolygon ? 'Polygon' : 'Circle'));
+    propName.value = active.name || (isText ? 'Text' : (isGroup ? 'Group' : (isTable ? 'Table' : (isChair ? 'Chair' : (isPerson ? 'Person' : (active.role === 'entrance' ? 'Entrance' : (active.role === 'window' ? 'Window' : (isPolygon ? 'Polygon' : 'Circle'))))))));
   }
 
-  if (shapeTypeGroup) shapeTypeGroup.style.display = isText ? 'none' : 'flex';
+  if (shapeTypeGroup) shapeTypeGroup.style.display = (isText || isBorder || isGroup || isPerson) ? 'none' : 'flex';
   if (dimensionsGroup) dimensionsGroup.style.display = 'flex';
   if (textGroup) textGroup.style.display = isText ? 'flex' : 'none';
-  if (presetGroup) presetGroup.style.display = isText ? 'none' : 'flex';
+  if (tableGroup) tableGroup.style.display = isTable ? 'flex' : 'none';
+  if (doorGroup) doorGroup.style.display = active.role === 'entrance' ? 'flex' : 'none';
+  if (rotationGroup) rotationGroup.style.display = isBorder ? 'none' : 'flex';
+  if (presetGroup) presetGroup.style.display = (isText || isTable || isChair || isPerson || isBorder) ? 'none' : 'flex';
 
   const w = (isCircle ? active.rx * 2 : active.width) * active.scaleX;
   const h = (isCircle ? active.ry * 2 : active.height) * active.scaleY;
@@ -1305,8 +2276,28 @@ function updatePropertiesPanel() {
       propShapeType.value = isPolygon ? 'polygon' : 'circle';
     }
 
-    if (sidesGroup) sidesGroup.style.display = isPolygon ? 'flex' : 'none';
-    if (ratioGroup) ratioGroup.style.display = 'flex';
+    if (sidesGroup) sidesGroup.style.display = (isPolygon && !isBorder && !isPerson) ? 'flex' : 'none';
+    if (ratioGroup) ratioGroup.style.display = isBorder ? 'none' : 'flex';
+
+    if (isTable) {
+      const limit = Number(active.seatLimit) || 6;
+      if (propSeatLimit && document.activeElement !== propSeatLimit) {
+        propSeatLimit.value = limit;
+      }
+      if (propSeatCount) {
+        const seatedCount = getSeatedChairs(active.tableId).length;
+        propSeatCount.textContent = `Seated: ${seatedCount} / ${limit}`;
+      }
+    }
+
+    if (active.role === 'entrance') {
+      const style = (active.doorStyle === 'double' || active.doorStyle === 'none') ? active.doorStyle : 'single';
+      if (propDoorStyle) propDoorStyle.value = style;
+      if (propDoorSwing) {
+        propDoorSwing.value = active.swing === 'out' ? 'out' : 'in';
+        propDoorSwing.disabled = style === 'none';
+      }
+    }
 
     if (isPolygon && propSides) {
       if (active.sides === undefined) active.sides = 4;
@@ -1385,10 +2376,149 @@ function createShape(x, y, config = {}) {
     return tb;
   }
 
+  if (config.shapeType === 'round-table') {
+    const diameter = config.width || metersToPx(1.52);
+    return new fabric.Ellipse({
+      left: x,
+      top: y,
+      rx: diameter / 2,
+      ry: (config.height || diameter) / 2,
+      angle,
+      fill: config.fill || '#f5efe6',
+      stroke: '#24222d',
+      strokeWidth: 1.5,
+      originX: 'center',
+      originY: 'center',
+      objectCaching: false,
+      ratioLocked: config.ratioLocked !== false,
+      lockUniScaling: config.ratioLocked !== false,
+      name: config.name || 'Round Table',
+      role: 'table',
+      tableId: config.tableId || generateTableId(),
+      seatLimit: Number(config.seatLimit) || 8
+    });
+  }
+
+  if (config.shapeType === 'banquet-table' || config.shapeType === 'table') {
+    const width = config.width || metersToPx(2.44);
+    const height = config.height || metersToPx(0.76);
+    const pts = getRegularPolygonPoints(4, width, height);
+    return new fabric.Polygon(pts, {
+      left: x,
+      top: y,
+      width,
+      height,
+      angle,
+      fill: config.fill || '#f5efe6',
+      stroke: '#24222d',
+      strokeWidth: 1.5,
+      originX: 'center',
+      originY: 'center',
+      objectCaching: false,
+      ratioLocked: config.ratioLocked === true,
+      lockUniScaling: config.ratioLocked === true,
+      name: config.name || 'Banquet Table',
+      sides: 4,
+      role: 'table',
+      tableId: config.tableId || generateTableId(),
+      seatLimit: Number(config.seatLimit) || 8,
+      pathOffset: { x: 0, y: 0 }
+    });
+  }
+
+  if (config.shapeType === 'chair') {
+    const size = metersToPx(0.45);
+    const width = config.width || size;
+    const height = config.height || size;
+    const pts = getRegularPolygonPoints(4, width, height);
+    return new fabric.Polygon(pts, {
+      left: x,
+      top: y,
+      width,
+      height,
+      angle,
+      fill: config.fill || '#e2e8f0',
+      stroke: '#24222d',
+      strokeWidth: 1.5,
+      originX: 'center',
+      originY: 'center',
+      objectCaching: false,
+      ratioLocked: true,
+      lockUniScaling: true,
+      name: config.name || 'Chair',
+      sides: 4,
+      role: 'chair',
+      tableId: config.tableId || null,
+      pathOffset: { x: 0, y: 0 }
+    });
+  }
+
+  if (config.shapeType === 'person') {
+    const width = config.width || metersToPx(0.5);
+    const height = config.height || metersToPx(0.32);
+    const pts = getRegularPolygonPoints(4, width, height);
+    const personObj = new fabric.Polygon(pts, {
+      left: x,
+      top: y,
+      width,
+      height,
+      angle,
+      fill: '#ede9fe',
+      stroke: '#5b21b6',
+      strokeWidth: 1.5,
+      originX: 'center',
+      originY: 'center',
+      objectCaching: false,
+      ratioLocked: true,
+      lockUniScaling: true,
+      name: config.name || 'Person',
+      sides: 4,
+      role: 'person',
+      pathOffset: { x: 0, y: 0 }
+    });
+    applyBorderControls(personObj);
+    return personObj;
+  }
+
+  if (config.shapeType === 'entrance' || config.shapeType === 'window') {
+    const isEntrance = config.shapeType === 'entrance';
+    const width = config.width || metersToPx(isEntrance ? 1.0 : 1.5);
+    const height = config.height || Math.max(10, Math.round(metersToPx(0.2)));
+    const pts = getRegularPolygonPoints(4, width, height);
+    const borderObj = new fabric.Polygon(pts, {
+      left: x,
+      top: y,
+      width,
+      height,
+      angle: 0,
+      fill: config.fill || (isEntrance ? '#ffffff' : '#e0f2fe'),
+      stroke: isEntrance ? '#166534' : '#0284c7',
+      strokeWidth: 1.5,
+      originX: 'center',
+      originY: 'center',
+      objectCaching: false,
+      ratioLocked: false,
+      lockUniScaling: false,
+      name: config.name || (isEntrance ? 'Entrance' : 'Window'),
+      sides: 4,
+      role: config.shapeType,
+      borderSide: config.borderSide || 'top',
+      doorStyle: config.doorStyle || 'single',
+      swing: config.swing || 'in',
+      pathOffset: { x: 0, y: 0 }
+    });
+    applyBorderControls(borderObj);
+    return borderObj;
+  }
+
   const shapeType = config.shapeType === 'circle' ? 'circle' : 'polygon';
   const width = config.width || (shapeType === 'circle' ? 60 : 70);
   const height = config.height || (shapeType === 'circle' ? 60 : 70);
   const ratioLocked = config.ratioLocked !== false;
+  const roleProps = {};
+  if (config.role) roleProps.role = config.role;
+  if (config.tableId !== undefined) roleProps.tableId = config.tableId;
+  if (config.seatLimit !== undefined) roleProps.seatLimit = config.seatLimit;
 
   if (shapeType === 'circle') {
     return new fabric.Ellipse({
@@ -1397,7 +2527,7 @@ function createShape(x, y, config = {}) {
       rx: width / 2,
       ry: height / 2,
       angle,
-      fill: '#ffffff',
+      fill: config.fill || '#ffffff',
       stroke: '#24222d',
       strokeWidth: 1.5,
       originX: 'center',
@@ -1405,7 +2535,8 @@ function createShape(x, y, config = {}) {
       objectCaching: false,
       name: config.name || 'Circle',
       ratioLocked,
-      lockUniScaling: ratioLocked
+      lockUniScaling: ratioLocked,
+      ...roleProps
     });
   }
 
@@ -1417,7 +2548,7 @@ function createShape(x, y, config = {}) {
     width,
     height,
     angle,
-    fill: '#ffffff',
+    fill: config.fill || '#ffffff',
     stroke: '#24222d',
     strokeWidth: 1.5,
     originX: 'center',
@@ -1427,7 +2558,8 @@ function createShape(x, y, config = {}) {
     lockUniScaling: ratioLocked,
     name: config.name || 'Polygon',
     sides,
-    pathOffset: { x: 0, y: 0 }
+    pathOffset: { x: 0, y: 0 },
+    ...roleProps
   });
 }
 
@@ -1694,6 +2826,8 @@ async function loadFloormap(id) {
       recomputeRoomMetrics({ rescaleObjects: false });
     }
     canvas.loadFromJSON(data.canvas_data, () => {
+      canvas.getObjects().forEach(applyBorderControls);
+      enforceLayerOrder();
       resizeCanvas();
       finishCanvasLoad();
       hasUnsavedChanges = isTemplateIntoEvent;
@@ -1922,6 +3056,10 @@ function buildObjectSvg(item) {
   const cx = size / 2;
   const cy = size / 2;
 
+  if (item.shape_type === 'group') {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="4" y="6" width="11" height="11" fill="#ffffff" stroke="#24222d" stroke-width="1.5"/><circle cx="18" cy="14" r="6" fill="#ffffff" stroke="#24222d" stroke-width="1.5"/></svg>`;
+  }
+
   if (item.shape_type === 'circle') {
     return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" xmlns="http://www.w3.org/2000/svg"><ellipse cx="${cx}" cy="${cy}" rx="${(pw / 2).toFixed(1)}" ry="${(ph / 2).toFixed(1)}" fill="#ffffff" stroke="#24222d" stroke-width="1.5"/></svg>`;
   }
@@ -1989,6 +3127,7 @@ function buildObjectCard(item, { fromPresetsTab }) {
       sides: item.sides ? Number(item.sides) : 4,
       ratioLocked: item.ratio_locked !== false,
       rotation: Number(item.rotation) || 0,
+      groupData: item.group_data || null,
       fromPresetsTab
     }));
   }
@@ -2042,16 +3181,21 @@ async function saveSelectedAsPreset() {
   const active = canvas.getActiveObject();
   if (!active || active.type === 'activeSelection' || active.type === 'textbox') return;
 
+  const isGroup = active.type === 'group';
   const isPolygon = active.type === 'polygon';
   const payload = {
-    name: (propName?.value || active.name || (isPolygon ? 'Polygon' : 'Circle')).trim(),
-    shape_type: isPolygon ? 'polygon' : 'circle',
-    width: Math.round((isPolygon ? active.width : active.rx * 2) * active.scaleX),
-    height: Math.round((isPolygon ? active.height : active.ry * 2) * active.scaleY),
+    name: (propName?.value || active.name || (isGroup ? 'Group' : (isPolygon ? 'Polygon' : 'Circle'))).trim(),
+    shape_type: isGroup ? 'group' : (isPolygon ? 'polygon' : 'circle'),
+    width: Math.round((isGroup ? active.width : (isPolygon ? active.width : active.rx * 2)) * active.scaleX),
+    height: Math.round((isGroup ? active.height : (isPolygon ? active.height : active.ry * 2)) * active.scaleY),
     sides: isPolygon ? (active.sides || 4) : null,
     ratio_locked: active.ratioLocked !== false,
     rotation: Math.round((((active.angle || 0) % 360) + 360) % 360)
   };
+
+  if (isGroup) {
+    payload.group_data = active.toObject(SERIALIZED_PROPS);
+  }
 
   if (currentFloormapId) {
     payload.floormap_id = currentFloormapId;

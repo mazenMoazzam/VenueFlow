@@ -12,7 +12,7 @@ const { isMissing, isPositiveInteger, isNonNegativeNumber } = require("./validat
 
 const router = express.Router();
 
-const VALID_SHAPE_TYPES = new Set(["polygon", "circle"]);
+const VALID_SHAPE_TYPES = new Set(["polygon", "circle", "group"]);
 
 function isPositiveNumber(value) {
   const num = Number(value);
@@ -44,7 +44,11 @@ router.post("/", async (req, res, next) => {
   const hasFloormapId = !isMissing(input.floormap_id);
 
   if (!VALID_SHAPE_TYPES.has(input.shape_type)) {
-    errors.push("Shape type must be polygon or circle");
+    errors.push("Shape type must be polygon, circle, or group");
+  }
+
+  if (input.shape_type === "group" && (!input.group_data || typeof input.group_data !== "object" || Array.isArray(input.group_data))) {
+    errors.push("Group data is required for group presets");
   }
 
   if (!isPositiveNumber(input.width) || !isPositiveNumber(input.height)) {
@@ -79,7 +83,8 @@ router.post("/", async (req, res, next) => {
       height: input.height,
       sides: input.sides,
       ratioLocked: input.ratio_locked !== false,
-      rotation: isMissing(input.rotation) ? 0 : input.rotation
+      rotation: isMissing(input.rotation) ? 0 : input.rotation,
+      groupData: input.shape_type === "group" ? input.group_data : null
     });
 
     if (hasFloormapId) {
