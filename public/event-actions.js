@@ -114,6 +114,42 @@ if (detailsDialog) {
       obj.forEachObject((child) => applyPreviewObjectRender(child));
       return;
     }
+    if (obj.role === "chair") {
+      obj._render = function (ctx) {
+        const w = this.width || 20;
+        const h = this.height || 20;
+        const r = Math.min(3, w * 0.15, h * 0.15);
+        const sx = -w / 2;
+        const sy = -h / 2 + 2;
+        const sw = w;
+        const sh = Math.max(4, h - 2);
+        ctx.save();
+        ctx.fillStyle = this.fill || "#e2e8f0";
+        ctx.strokeStyle = this.stroke || "#24222d";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx + r, sy);
+        ctx.lineTo(sx + sw - r, sy);
+        ctx.quadraticCurveTo(sx + sw, sy, sx + sw, sy + r);
+        ctx.lineTo(sx + sw, sy + sh - r);
+        ctx.quadraticCurveTo(sx + sw, sy + sh, sx + sw - r, sy + sh);
+        ctx.lineTo(sx + r, sy + sh);
+        ctx.quadraticCurveTo(sx, sy + sh, sx, sy + sh - r);
+        ctx.lineTo(sx, sy + r);
+        ctx.quadraticCurveTo(sx, sy, sx + r, sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-w / 2 + 2, -h / 2 + 1);
+        ctx.lineTo(w / 2 - 2, -h / 2 + 1);
+        ctx.stroke();
+        ctx.restore();
+      };
+      return;
+    }
     if (obj.role === "person") {
       obj._render = function (ctx) {
         const w = this.width || 24;

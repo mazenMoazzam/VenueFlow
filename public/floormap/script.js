@@ -135,6 +135,45 @@ function applyBorderControls(obj) {
     return;
   }
 
+  if (obj.role === 'chair') {
+    obj._render = function (ctx) {
+      const w = this.width || 20;
+      const h = this.height || 20;
+      const r = Math.min(3, w * 0.15, h * 0.15);
+      const sx = -w / 2;
+      const sy = -h / 2 + 2;
+      const sw = w;
+      const sh = Math.max(4, h - 2);
+      ctx.save();
+      ctx.fillStyle = this.fill || '#e2e8f0';
+      ctx.strokeStyle = this.stroke || '#24222d';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx + r, sy);
+      ctx.lineTo(sx + sw - r, sy);
+      ctx.quadraticCurveTo(sx + sw, sy, sx + sw, sy + r);
+      ctx.lineTo(sx + sw, sy + sh - r);
+      ctx.quadraticCurveTo(sx + sw, sy + sh, sx + sw - r, sy + sh);
+      ctx.lineTo(sx + r, sy + sh);
+      ctx.quadraticCurveTo(sx, sy + sh, sx, sy + sh - r);
+      ctx.lineTo(sx, sy + r);
+      ctx.quadraticCurveTo(sx, sy, sx + r, sy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Backrest bar along local top (-y)
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + 2, -h / 2 + 1);
+      ctx.lineTo(w / 2 - 2, -h / 2 + 1);
+      ctx.stroke();
+      ctx.restore();
+    };
+    return;
+  }
+
   if (obj.role === 'person') {
     obj._render = function (ctx) {
       const w = this.width || 24;
@@ -283,23 +322,113 @@ function snapToBorder(obj, pointer, forcedSide = null) {
   obj.setCoords();
 }
 
-function getObjectLayerRank(obj) {
-  if (!obj) return 2;
-  if (obj.role === 'chair') return 0;
-  if (obj.role === 'table') return 1;
-  if (isBorderObject(obj)) return 3;
-  return 2;
+function generateChairId() {
+  return `chr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function getChairById(chairId) {
+  if (!chairId) return null;
+  return canvas.getObjects().find((o) => o.role === 'chair' && o.chairId === chairId) || null;
+}
+
+function getPersonOnChair(chairId) {
+  if (!chairId) return null;
+  return canvas.getObjects().find((o) => o.role === 'person' && o.chairId === chairId) || null;
+}
+
+function getAttachedObjectsForTable(table) {
+  if (!table || table.role !== 'table' || !table.tableId) return [];
+  const chairs = getSeatedChairs(table.tableId);
+  const people = [];
+  chairs.forEach((c) => {
+    const p = getPersonOnChair(c.chairId);
+    if (p) people.push(p);
+  });
+  return [...chairs, ...people, table];
 }
 
 function enforceLayerOrder() {
   const objs = canvas.getObjects();
   if (objs.length <= 1) return;
-  const sorted = [...objs].sort((a, b) => getObjectLayerRank(a) - getObjectLayerRank(b));
-  sorted.forEach((obj, idx) => {
+
+  const borderObjs = objs.filter(isBorderObject);
+  const regular = objs.filter((o) => !isBorderObject(o));
+
+  // Ensure each chair sits below its seated person, and both sit below their table
+  const ordered = [];
+  const placed = new Set();
+
+  regular.forEach((obj) => {
+    if (placed.has(obj)) return;
+    if (obj.role === 'table' && obj.tableId) {
+      const unit = getAttachedObjectsForTable(obj);
+      unit.forEach((u) => {
+        if (!placed.has(u)) {
+          ordered.push(u);
+          placed.add(u);
+        }
+      });
+    } else if (obj.role === 'chair') {
+      if (obj.tableId && getTableById(obj.tableId)) return; // placed with its table
+      ordered.push(obj);
+      placed.add(obj);
+      const p = getPersonOnChair(obj.chairId);
+      if (p && !placed.has(p)) {
+        ordered.push(p);
+        placed.add(p);
+      }
+    } else if (obj.role === 'person' && obj.chairId && getChairById(obj.chairId)) {
+      return; // placed with its chair
+    } else {
+      ordered.push(obj);
+      placed.add(obj);
+    }
+  });
+
+  // Catch any remaining unplaced objects
+  regular.forEach((obj) => {
+    if (!placed.has(obj)) {
+      ordered.push(obj);
+      placed.add(obj);
+    }
+  });
+
+  const finalOrder = [...ordered, ...borderObjs];
+  finalOrder.forEach((obj, idx) => {
     if (canvas.getObjects().indexOf(obj) !== idx) {
       canvas.moveTo(obj, idx);
     }
   });
+}
+
+function bringSelectionToTop(target) {
+  if (!target || target.type === 'activeSelection' || isBorderObject(target)) return;
+  if (target.role === 'table') {
+    getAttachedObjectsForTable(target).forEach((obj) => canvas.bringToFront(obj));
+  } else if (target.role === 'chair') {
+    const table = target.tableId ? getTableById(target.tableId) : null;
+    if (table) {
+      getAttachedObjectsForTable(table).forEach((obj) => canvas.bringToFront(obj));
+    } else {
+      canvas.bringToFront(target);
+      const p = getPersonOnChair(target.chairId);
+      if (p) canvas.bringToFront(p);
+    }
+  } else if (target.role === 'person' && target.chairId) {
+    const chair = getChairById(target.chairId);
+    const table = chair?.tableId ? getTableById(chair.tableId) : null;
+    if (table) {
+      getAttachedObjectsForTable(table).forEach((obj) => canvas.bringToFront(obj));
+    } else if (chair) {
+      canvas.bringToFront(chair);
+      canvas.bringToFront(target);
+    } else {
+      canvas.bringToFront(target);
+    }
+  } else {
+    canvas.bringToFront(target);
+  }
+  canvas.getObjects().filter(isBorderObject).forEach((b) => canvas.bringToFront(b));
 }
 
 function getTableById(tableId) {
@@ -369,6 +498,10 @@ function placeChairRelativeToTable(chair, table, localX, localY, localAngle, pos
   });
   chair.setCoords();
   clampToBounds(chair);
+  const seatedPerson = getPersonOnChair(chair.chairId);
+  if (seatedPerson) {
+    snapPersonToChair(seatedPerson, chair);
+  }
 }
 
 function arrangeChairsAroundTable(table, { skipSet = null } = {}) {
@@ -442,19 +575,19 @@ function arrangeChairsAroundTable(table, { skipSet = null } = {}) {
     if (p.side === 'top') {
       lx = frac * w;
       ly = -(h / 2 + tuckOffset);
-      localAngle = 180;
+      localAngle = 0;
     } else if (p.side === 'bottom') {
       lx = frac * w;
       ly = h / 2 + tuckOffset;
-      localAngle = 0;
+      localAngle = 180;
     } else if (p.side === 'left') {
       lx = -(w / 2 + tuckOffset);
       ly = frac * h;
-      localAngle = 90;
+      localAngle = 270;
     } else {
       lx = w / 2 + tuckOffset;
       ly = frac * h;
-      localAngle = 270;
+      localAngle = 90;
     }
     placeChairRelativeToTable(chair, table, lx, ly, localAngle, pose);
   });
@@ -497,6 +630,76 @@ function handleChairPlacement(chair) {
     if (prevTable) arrangeChairsAroundTable(prevTable);
   }
   return snapped;
+}
+
+function findOverlappingChair(person) {
+  if (!person) return null;
+  const pb = getShapeBounds(person);
+  const px = pb.left + pb.width / 2;
+  const py = pb.top + pb.height / 2;
+  const chairs = canvas.getObjects().filter((o) => o.role === 'chair');
+
+  for (let i = chairs.length - 1; i >= 0; i--) {
+    const chair = chairs[i];
+    const cb = getShapeBounds(chair);
+    const centerInside = px >= cb.left && px <= cb.left + cb.width && py >= cb.top && py <= cb.top + cb.height;
+    const boxesOverlap = (
+      pb.left < cb.left + cb.width &&
+      pb.left + pb.width > cb.left &&
+      pb.top < cb.top + cb.height &&
+      pb.top + pb.height > cb.top
+    );
+    if (centerInside || boxesOverlap) {
+      return chair;
+    }
+  }
+  return null;
+}
+
+function snapPersonToChair(person, chair) {
+  if (!person || !chair) return;
+  const center = chair.getCenterPoint();
+  const angle = chair.angle || 0;
+  const rad = fabric.util.degreesToRadians(angle);
+  const chairH = (chair.type === 'ellipse' ? chair.ry * 2 : chair.height) * (chair.scaleY || 1);
+  // Sit slightly back on the seat so the person isn't pushed deep into the table
+  const forward = -chairH * 0.2;
+  person.set({
+    left: center.x - forward * Math.sin(rad),
+    top: center.y + forward * Math.cos(rad),
+    angle
+  });
+  person.setCoords();
+  clampToBounds(person);
+}
+
+function handlePersonPlacement(person) {
+  if (!person || person.role !== 'person') return false;
+  const hitChair = findOverlappingChair(person);
+  if (hitChair) {
+    if (!hitChair.chairId) hitChair.chairId = generateChairId();
+    const occupant = getPersonOnChair(hitChair.chairId);
+    if (occupant && occupant !== person) {
+      person.chairId = null;
+      const cb = getShapeBounds(hitChair);
+      const pb = getShapeBounds(person);
+      person.set({
+        left: Math.min(CANVAS_BASE_WIDTH - pb.width / 2, cb.left + cb.width + pb.width / 2 + 8),
+        top: cb.top + cb.height / 2
+      });
+      person.setCoords();
+      clampToBounds(person);
+      if (typeof setSaveStatus === 'function') {
+        setSaveStatus('Chair already occupied', 'is-error');
+      }
+      return false;
+    }
+    person.chairId = hitChair.chairId;
+    snapPersonToChair(person, hitChair);
+    return true;
+  }
+  person.chairId = null;
+  return false;
 }
 
 function updateUnitLabels() {
@@ -767,7 +970,7 @@ window.addEventListener('resize', resizeCanvas);
 const undoStack = [];
 const redoStack = [];
 const MAX_HISTORY = 50;
-const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset', 'boxHeight', 'role', 'tableId', 'seatLimit', 'borderSide', 'doorStyle', 'swing'];
+const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset', 'boxHeight', 'role', 'tableId', 'chairId', 'seatLimit', 'borderSide', 'doorStyle', 'swing'];
 let isHistoryProcessing = false;
 let isInitializing = true;
 
@@ -901,7 +1104,12 @@ dropTarget.addEventListener('drop', async (e) => {
     } else {
       clampToBounds(shape);
     }
-    const snapped = shape.role === 'chair' ? handleChairPlacement(shape) : false;
+    const snapped = shape.role === 'chair'
+      ? handleChairPlacement(shape)
+      : (shape.role === 'person' ? handlePersonPlacement(shape) : false);
+    if (!snapped) {
+      bringSelectionToTop(shape);
+    }
     enforceLayerOrder();
     if (snapped) {
       canvas.discardActiveObject();
@@ -983,24 +1191,34 @@ function pasteObject(targetX, targetY) {
       cloned.canvas = canvas;
       cloned.forEachObject((obj) => {
         if (obj.role === 'table') obj.tableId = generateTableId();
-        if (obj.role === 'chair') obj.tableId = null;
+        if (obj.role === 'chair') {
+          obj.tableId = null;
+          obj.chairId = generateChairId();
+        }
+        if (obj.role === 'person') obj.chairId = null;
         canvas.add(obj);
         if (isBorderObject(obj)) {
           applyBorderControls(obj);
           snapToBorder(obj);
         } else {
+          applyBorderControls(obj);
           clampToBounds(obj);
         }
       });
       cloned.setCoords();
     } else {
       if (cloned.role === 'table') cloned.tableId = generateTableId();
-      if (cloned.role === 'chair') cloned.tableId = null;
+      if (cloned.role === 'chair') {
+        cloned.tableId = null;
+        cloned.chairId = generateChairId();
+      }
+      if (cloned.role === 'person') cloned.chairId = null;
       canvas.add(cloned);
       if (isBorderObject(cloned)) {
         applyBorderControls(cloned);
         snapToBorder(cloned);
       } else {
+        applyBorderControls(cloned);
         clampToBounds(cloned);
       }
     }
@@ -1017,15 +1235,22 @@ function deleteSelected() {
   const activeObjects = canvas.getActiveObjects();
   if (activeObjects && activeObjects.length) {
     const deletedTableIds = new Set();
+    const deletedChairIds = new Set();
     const affectedTableIds = new Set();
     activeObjects.forEach((obj) => {
       if (obj.role === 'table' && obj.tableId) deletedTableIds.add(obj.tableId);
-      if (obj.role === 'chair' && obj.tableId) affectedTableIds.add(obj.tableId);
+      if (obj.role === 'chair') {
+        if (obj.tableId) affectedTableIds.add(obj.tableId);
+        if (obj.chairId) deletedChairIds.add(obj.chairId);
+      }
       canvas.remove(obj);
     });
     canvas.getObjects().forEach((obj) => {
       if (obj.role === 'chair' && obj.tableId && deletedTableIds.has(obj.tableId)) {
         obj.tableId = null;
+      }
+      if (obj.role === 'person' && obj.chairId && deletedChairIds.has(obj.chairId)) {
+        obj.chairId = null;
       }
     });
     affectedTableIds.forEach((tid) => {
@@ -1100,12 +1325,20 @@ function syncSelectionTables(target) {
   if (!target) return;
   if (target.role === 'table') {
     arrangeChairsAroundTable(target);
+  } else if (target.role === 'chair' && target.chairId) {
+    const seatedPerson = getPersonOnChair(target.chairId);
+    if (seatedPerson) snapPersonToChair(seatedPerson, target);
   } else if (target.type === 'activeSelection') {
     const objs = target.getObjects();
     const skipSet = new Set(objs);
     objs.forEach((obj) => {
       if (obj.role === 'table') {
         arrangeChairsAroundTable(obj, { skipSet });
+      } else if (obj.role === 'chair' && obj.chairId) {
+        const seatedPerson = getPersonOnChair(obj.chairId);
+        if (seatedPerson && !skipSet.has(seatedPerson)) {
+          snapPersonToChair(seatedPerson, obj);
+        }
       }
     });
   }
@@ -1418,6 +1651,13 @@ canvas.on('object:modified', (e) => {
   } else if (target.role === 'chair') {
     if (handleChairPlacement(target)) {
       canvas.discardActiveObject();
+    } else if (target.chairId) {
+      const seatedPerson = getPersonOnChair(target.chairId);
+      if (seatedPerson) snapPersonToChair(seatedPerson, target);
+    }
+  } else if (target.role === 'person') {
+    if (handlePersonPlacement(target)) {
+      canvas.discardActiveObject();
     }
   } else if (target.type === 'activeSelection') {
     syncSelectionTables(target);
@@ -1508,12 +1748,14 @@ function stripBorderObjectsFromGroupSelection() {
 
 canvas.on('selection:created', () => {
   if (stripBorderObjectsFromGroupSelection()) return;
+  bringSelectionToTop(canvas.getActiveObject());
   updatePropertiesPanel();
   updateContextMenuState();
 });
 canvas.on('selection:updated', (e) => {
   syncDeselectedChairs(e.deselected);
   if (stripBorderObjectsFromGroupSelection()) return;
+  bringSelectionToTop(canvas.getActiveObject());
   updatePropertiesPanel();
   updateContextMenuState();
 });
@@ -2431,7 +2673,7 @@ function createShape(x, y, config = {}) {
     const width = config.width || size;
     const height = config.height || size;
     const pts = getRegularPolygonPoints(4, width, height);
-    return new fabric.Polygon(pts, {
+    const chairObj = new fabric.Polygon(pts, {
       left: x,
       top: y,
       width,
@@ -2449,8 +2691,11 @@ function createShape(x, y, config = {}) {
       sides: 4,
       role: 'chair',
       tableId: config.tableId || null,
+      chairId: config.chairId || generateChairId(),
       pathOffset: { x: 0, y: 0 }
     });
+    applyBorderControls(chairObj);
+    return chairObj;
   }
 
   if (config.shapeType === 'person') {
@@ -2722,6 +2967,7 @@ const saveStatusEl = document.getElementById('save-status');
 const btnNew = document.getElementById('btn-new');
 const btnSave = document.getElementById('btn-save');
 const btnSaveTemplate = document.getElementById('btn-save-template');
+const btnExportPdf = document.getElementById('btn-export-pdf');
 
 const initialEventId = pageEl?.dataset.eventId ? Number(pageEl.dataset.eventId) : null;
 let currentFloormapId = pageEl?.dataset.floormapId ? Number(pageEl.dataset.floormapId) : null;
@@ -2940,6 +3186,25 @@ if (floormapSelect) {
 if (btnNew) btnNew.addEventListener('click', startNewFloormap);
 if (btnSave) btnSave.addEventListener('click', () => saveFloormap());
 if (btnSaveTemplate) btnSaveTemplate.addEventListener('click', () => saveFloormap({ saveAsNewTemplate: true }));
+if (btnExportPdf) {
+  btnExportPdf.addEventListener('click', () => {
+    try {
+      sessionStorage.setItem('venueflow_export_draft', JSON.stringify({
+        name: floormapNameInput?.value.trim() || 'Untitled Floor Plan',
+        canvas_data: getCanvasData(),
+        floormapId: currentFloormapId || null,
+        eventId: initialEventId || null
+      }));
+    } catch {
+      // Ignore sessionStorage errors and fall back to saved floormap ID
+    }
+    const params = new URLSearchParams();
+    if (currentFloormapId) params.set('id', String(currentFloormapId));
+    if (initialEventId) params.set('eventId', String(initialEventId));
+    const qs = params.toString();
+    window.location.href = `/floormap/export${qs ? `?${qs}` : ''}`;
+  });
+}
 
 const btnGrid = document.getElementById('btn-grid');
 const btnSnap = document.getElementById('btn-snap');
