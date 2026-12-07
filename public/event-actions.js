@@ -10,6 +10,7 @@ if (detailsDialog) {
   const editButton = document.getElementById("edit-event-from-details");
   const deleteButton = document.getElementById("delete-event");
   const budgetLink = document.getElementById("open-event-budget");
+  const notesLink = document.getElementById("open-event-notes");
   const mapButton = document.getElementById("event-location-map");
   const mapPreview = document.getElementById("event-location-map-image");
   const mapPreviewStatus = document.getElementById("event-location-map-status");
@@ -365,6 +366,7 @@ if (detailsDialog) {
       sharedNote.hidden = event.is_owner;
       deleteButton.hidden = !event.is_owner;
       budgetLink.href = `/events/${encodeURIComponent(event.id)}/budget`;
+      notesLink.href = `/events/${encodeURIComponent(event.id)}/notes`;
       detailsMessage.hidden = true;
       detailsContent.hidden = false;
     } catch {
