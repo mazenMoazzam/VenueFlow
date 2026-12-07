@@ -729,10 +729,35 @@ body {
 }
 
 .event-fp-preview-card {
+  display: block;
+  width: 100%;
+  text-align: left;
   padding: 12px;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: 10px;
+  cursor: zoom-in;
+}
+
+.event-fp-preview-card:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.event-fp-dialog-frame {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  padding: 12px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: auto;
+}
+
+.event-fp-dialog-frame canvas {
+  border-radius: 6px;
 }
 
 .event-fp-preview-card[hidden] {
@@ -764,11 +789,5 @@ body {
 }
 
 .event-fp-preview-box canvas {
-  background-color: #ffffff;
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.2) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.2) 1px, transparent 1px);
-  background-size: 20px 20px;
-  border: 1px solid var(--color-border);
   border-radius: 6px;
 }

@@ -24,11 +24,19 @@ if (detailsDialog) {
   const fpPreviewTitle = document.getElementById("event-fp-preview-title");
   const fpPreviewMeta = document.getElementById("event-fp-preview-meta");
   const fpPreviewEl = document.getElementById("event-fp-preview");
+  const fpDialog = document.getElementById("event-fp-dialog");
+  const fpDialogTitle = document.getElementById("event-fp-dialog-title");
+  const fpDialogMeta = document.getElementById("event-fp-dialog-meta");
+  const fpLargeEl = document.getElementById("event-fp-large");
+  const fpOpenEditorLink = document.getElementById("event-fp-open-editor");
+  const closeFpDialogBtn = document.getElementById("close-event-fp-dialog");
   let previewCanvas = null;
+  let largePreviewCanvas = null;
   let hasMap = false;
   let hasFloorplan = false;
   let activeVisualTab = "map";
   let selectedEvent = null;
+  let selectedFloormap = null;
 
   function setText(id, value) {
     document.getElementById(id).textContent = value === null || value === undefined || value === ""
@@ -90,8 +98,166 @@ if (detailsDialog) {
     syncVisualView();
   }
 
+  function applyPreviewObjectRender(obj) {
+    if (!obj) return;
+    obj.objectCaching = false;
+    if (obj.type === "group" && typeof obj.forEachObject === "function") {
+      obj.forEachObject((child) => applyPreviewObjectRender(child));
+      return;
+    }
+    if (obj.role === "person") {
+      obj._render = function (ctx) {
+        const w = this.width || 24;
+        const h = this.height || 16;
+        const headR = Math.min(w * 0.22, h * 0.34);
+        ctx.save();
+        ctx.fillStyle = "#ede9fe";
+        ctx.strokeStyle = "#5b21b6";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(0, h * 0.14, w * 0.46, h * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -h * 0.18, headR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+      return;
+    }
+    if (obj.role === "window") {
+      obj._render = function (ctx) {
+        const w = this.width || 60;
+        const h = this.height || 10;
+        ctx.save();
+        ctx.fillStyle = "#e0f2fe";
+        ctx.strokeStyle = "#0284c7";
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.strokeRect(-w / 2, -h / 2, w, h);
+        ctx.beginPath();
+        ctx.moveTo(-w / 2, 0);
+        ctx.lineTo(w / 2, 0);
+        ctx.stroke();
+        ctx.restore();
+      };
+      return;
+    }
+    if (obj.role === "entrance") {
+      obj._render = function (ctx) {
+        const w = this.width || 60;
+        const h = this.height || 10;
+        const dir = this.swing === "out" ? -1 : 1;
+        ctx.save();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.strokeStyle = "#166534";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-w / 2, -h / 2);
+        ctx.lineTo(-w / 2, h / 2);
+        ctx.moveTo(w / 2, -h / 2);
+        ctx.lineTo(w / 2, h / 2);
+        ctx.stroke();
+        if (this.doorStyle === "none") {
+          ctx.restore();
+          return;
+        }
+        if (this.doorStyle === "double") {
+          const r = w / 2;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-w / 2, 0);
+          ctx.lineTo(-w / 2, dir * r);
+          ctx.moveTo(w / 2, 0);
+          ctx.lineTo(w / 2, dir * r);
+          ctx.stroke();
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc(-w / 2, 0, r, 0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, dir < 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(w / 2, 0, r, Math.PI, dir > 0 ? Math.PI / 2 : 1.5 * Math.PI, dir > 0);
+          ctx.stroke();
+        } else {
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-w / 2, 0);
+          ctx.lineTo(-w / 2, dir * w);
+          ctx.stroke();
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc(-w / 2, 0, w, 0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, dir < 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+    }
+  }
+
+  function renderFloormapToStaticCanvas(staticCanvas, data, maxWidth, maxHeight) {
+    if (!staticCanvas || !window.fabric) return;
+    const room = data.room || { width: 18, length: 12, unit: "m" };
+    const ppu = Math.min(800 / room.width, 600 / room.length);
+    const baseW = Math.round(room.width * ppu);
+    const baseH = Math.round(room.length * ppu);
+    const wallPad = 42;
+    const totalW = baseW + wallPad * 2;
+    const totalH = baseH + wallPad * 2;
+    const scale = Math.min(maxWidth / totalW, maxHeight / totalH);
+
+    staticCanvas.setDimensions({
+      width: Math.round(totalW * scale),
+      height: Math.round(totalH * scale)
+    });
+    staticCanvas.setViewportTransform([scale, 0, 0, scale, wallPad * scale, wallPad * scale]);
+    staticCanvas.__fpRoom = { baseW, baseH, ppu, unit: room.unit || "m", scale };
+
+    if (!staticCanvas.__fpWallHooked) {
+      staticCanvas.__fpWallHooked = true;
+      staticCanvas.on("before:render", () => {
+        const meta = staticCanvas.__fpRoom;
+        const ctx = staticCanvas.getContext();
+        if (!meta || !ctx) return;
+        ctx.save();
+        const vt = staticCanvas.viewportTransform;
+        ctx.transform(vt[0], vt[1], vt[2], vt[3], vt[4], vt[5]);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, meta.baseW, meta.baseH);
+        const gridStep = meta.unit === "m" ? meta.ppu / 2 : meta.ppu;
+        if (gridStep > 0) {
+          ctx.beginPath();
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.18)";
+          ctx.lineWidth = 1 / meta.scale;
+          for (let x = gridStep; x < meta.baseW; x += gridStep) {
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, meta.baseH);
+          }
+          for (let y = gridStep; y < meta.baseH; y += gridStep) {
+            ctx.moveTo(0, y);
+            ctx.lineTo(meta.baseW, y);
+          }
+          ctx.stroke();
+        }
+        ctx.strokeStyle = "#24222d";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(0, 0, meta.baseW, meta.baseH);
+        ctx.restore();
+      });
+    }
+
+    staticCanvas.loadFromJSON(data, () => {
+      staticCanvas.getObjects().forEach(applyPreviewObjectRender);
+      staticCanvas.setBackgroundColor(null, () => staticCanvas.renderAll());
+    });
+  }
+
   async function loadFloorplanPreview(floorplanId) {
     hasFloorplan = Boolean(floorplanId);
+    selectedFloormap = null;
     if (!floorplanId) {
       syncVisualView();
       return;
@@ -110,6 +276,7 @@ if (detailsDialog) {
       }
 
       const floormap = await res.json();
+      selectedFloormap = floormap;
       const data = floormap.canvas_data || {};
       const room = data.room || { width: 18, length: 12, unit: "m" };
       const objs = Array.isArray(data.objects) ? data.objects : [];
@@ -120,25 +287,37 @@ if (detailsDialog) {
       }
 
       if (fpPreviewEl && window.fabric) {
-        const ppu = Math.min(800 / room.width, 600 / room.length);
-        const baseW = Math.round(room.width * ppu);
-        const baseH = Math.round(room.length * ppu);
-        const scale = Math.min(440 / baseW, 240 / baseH);
         if (!previewCanvas) {
           previewCanvas = new window.fabric.StaticCanvas(fpPreviewEl);
         }
-        previewCanvas.setDimensions({
-          width: Math.round(baseW * scale),
-          height: Math.round(baseH * scale)
-        });
-        previewCanvas.setZoom(scale);
-        previewCanvas.loadFromJSON(data, () => {
-          previewCanvas.setBackgroundColor(null, () => previewCanvas.renderAll());
-        });
+        renderFloormapToStaticCanvas(previewCanvas, data, 440, 240);
       }
     } catch {
       hasFloorplan = false;
       syncVisualView();
+    }
+  }
+
+  function openExpandedFloorplan() {
+    if (!selectedFloormap || !fpDialog) return;
+    const data = selectedFloormap.canvas_data || {};
+    const room = data.room || { width: 18, length: 12, unit: "m" };
+    const objs = Array.isArray(data.objects) ? data.objects : [];
+    if (fpDialogTitle) fpDialogTitle.textContent = selectedFloormap.name || "Floor plan";
+    if (fpDialogMeta) {
+      fpDialogMeta.textContent = `${room.width} × ${room.length} ${room.unit} · ${objs.length} object${objs.length === 1 ? "" : "s"}`;
+    }
+    if (fpOpenEditorLink) {
+      fpOpenEditorLink.href = selectedEvent?.id
+        ? `/floormap?eventId=${encodeURIComponent(selectedEvent.id)}`
+        : `/floormap?id=${encodeURIComponent(selectedFloormap.id)}`;
+    }
+    fpDialog.showModal();
+    if (fpLargeEl && window.fabric) {
+      if (!largePreviewCanvas) {
+        largePreviewCanvas = new window.fabric.StaticCanvas(fpLargeEl);
+      }
+      renderFloormapToStaticCanvas(largePreviewCanvas, data, 840, 560);
     }
   }
 
@@ -238,6 +417,17 @@ if (detailsDialog) {
   mapDialog.addEventListener("click", (event) => {
     if (event.target === mapDialog) mapDialog.close();
   });
+  if (fpPreviewCard) {
+    fpPreviewCard.addEventListener("click", openExpandedFloorplan);
+  }
+  if (closeFpDialogBtn && fpDialog) {
+    closeFpDialogBtn.addEventListener("click", () => fpDialog.close());
+  }
+  if (fpDialog) {
+    fpDialog.addEventListener("click", (event) => {
+      if (event.target === fpDialog) fpDialog.close();
+    });
+  }
 
   editButton.addEventListener("click", () => {
     if (!selectedEvent) return;
