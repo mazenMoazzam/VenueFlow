@@ -106,6 +106,15 @@
               </div>
               <span class="card-name">Window</span>
             </div>
+            <div class="palette-card" draggable="true" data-type="person">
+              <div class="card-preview">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <ellipse cx="14" cy="17" rx="8" ry="5" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.5"/>
+                  <circle cx="14" cy="10" r="4" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.5"/>
+                </svg>
+              </div>
+              <span class="card-name">Person</span>
+            </div>
           </div>
 
           <div class="sidebar-divider"></div>
@@ -382,6 +391,15 @@
     <button type="button" class="context-menu-item" id="ctx-paste">
       <span class="context-menu-text">Paste</span>
       <span class="context-menu-shortcut">Ctrl+V</span>
+    </button>
+    <div class="context-menu-separator"></div>
+    <button type="button" class="context-menu-item" id="ctx-group">
+      <span class="context-menu-text">Group</span>
+      <span class="context-menu-shortcut">Ctrl+G</span>
+    </button>
+    <button type="button" class="context-menu-item" id="ctx-ungroup">
+      <span class="context-menu-text">Ungroup</span>
+      <span class="context-menu-shortcut">Ctrl+Shift+G</span>
     </button>
     <div class="context-menu-separator"></div>
     <button type="button" class="context-menu-item context-menu-item-danger" id="ctx-delete">

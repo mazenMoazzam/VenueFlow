@@ -598,48 +598,52 @@ async function createCustomObject({
   height,
   sides = null,
   ratioLocked = true,
-  rotation = 0
+  rotation = 0,
+  groupData = null
 }) {
   const normalizedName = trimOrNull(name) || "Object";
   const normalizedSides = shapeType === "polygon" ? Number(sides || 4) : null;
   const normalizedRotation = Number(rotation) || 0;
+  const normalizedGroupData = shapeType === "group" && groupData ? JSON.stringify(groupData) : null;
 
-  const existing = await pool.query(
-    `
-      SELECT *
-      FROM custom_objects
-      WHERE owner_user_id = $1
-        AND LOWER(name) = LOWER($2)
-        AND shape_type = $3
-        AND width = $4
-        AND height = $5
-        AND sides IS NOT DISTINCT FROM $6
-        AND ratio_locked = $7
-        AND rotation = $8
-      LIMIT 1
-    `,
-    [
-      ownerUserId,
-      normalizedName,
-      shapeType,
-      Number(width),
-      Number(height),
-      normalizedSides,
-      Boolean(ratioLocked),
-      normalizedRotation
-    ]
-  );
+  if (shapeType !== "group") {
+    const existing = await pool.query(
+      `
+        SELECT *
+        FROM custom_objects
+        WHERE owner_user_id = $1
+          AND LOWER(name) = LOWER($2)
+          AND shape_type = $3
+          AND width = $4
+          AND height = $5
+          AND sides IS NOT DISTINCT FROM $6
+          AND ratio_locked = $7
+          AND rotation = $8
+        LIMIT 1
+      `,
+      [
+        ownerUserId,
+        normalizedName,
+        shapeType,
+        Number(width),
+        Number(height),
+        normalizedSides,
+        Boolean(ratioLocked),
+        normalizedRotation
+      ]
+    );
 
-  if (existing.rows[0]) {
-    return existing.rows[0];
+    if (existing.rows[0]) {
+      return existing.rows[0];
+    }
   }
 
   const uniqueName = await resolveUniqueName("custom_objects", ownerUserId, normalizedName, "Object");
   const result = await pool.query(
     `
       INSERT INTO custom_objects
-        (owner_user_id, name, shape_type, width, height, sides, ratio_locked, rotation)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        (owner_user_id, name, shape_type, width, height, sides, ratio_locked, rotation, group_data)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
       RETURNING *
     `,
     [
@@ -650,7 +654,8 @@ async function createCustomObject({
       Number(height),
       normalizedSides,
       Boolean(ratioLocked),
-      normalizedRotation
+      normalizedRotation,
+      normalizedGroupData
     ]
   );
 

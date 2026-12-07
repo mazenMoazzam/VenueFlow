@@ -129,6 +129,38 @@ function isBorderObject(obj) {
 }
 
 function applyBorderControls(obj) {
+  if (!obj) return;
+  if (obj.type === 'group' && typeof obj.forEachObject === 'function') {
+    obj.forEachObject((child) => applyBorderControls(child));
+    return;
+  }
+
+  if (obj.role === 'person') {
+    obj._render = function (ctx) {
+      const w = this.width || 24;
+      const h = this.height || 16;
+      const headR = Math.min(w * 0.22, h * 0.34);
+      ctx.save();
+      ctx.fillStyle = '#ede9fe';
+      ctx.strokeStyle = '#5b21b6';
+      ctx.lineWidth = 1.5;
+
+      // Shoulders
+      ctx.beginPath();
+      ctx.ellipse(0, h * 0.14, w * 0.46, h * 0.32, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Head
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.18, headR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+    return;
+  }
+
   if (!isBorderObject(obj)) return;
   obj.setControlsVisibility({
     mt: false,
@@ -564,6 +596,11 @@ function recomputeRoomMetrics({ rescaleObjects = true } = {}) {
           scaleY: 1
         });
         obj.initDimensions();
+      } else if (obj.type === 'group') {
+        obj.set({
+          scaleX: (obj.scaleX || 1) * factor,
+          scaleY: (obj.scaleY || 1) * factor
+        });
       }
       obj.setCoords();
     });
@@ -814,7 +851,7 @@ function bindPaletteDrag(item, getPayload) {
   item.addEventListener('dragstart', (e) => {
     const payload = getPayload();
     e.dataTransfer.effectAllowed = 'copy';
-    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+    e.dataTransfer.setData('application/x-venueflow-palette', JSON.stringify(payload));
 
     const preview = item.querySelector('.card-preview svg, svg, .card-preview');
     if (preview && e.dataTransfer.setDragImage) {
@@ -827,7 +864,7 @@ function bindPaletteDrag(item, getPayload) {
 document.querySelectorAll('.palette-card[data-type]').forEach((item) => {
   const type = item.dataset.type || item.getAttribute('data-type');
   bindPaletteDrag(item, () => {
-    if (['text', 'round-table', 'banquet-table', 'table', 'chair', 'entrance', 'window'].includes(type)) {
+    if (['text', 'round-table', 'banquet-table', 'table', 'chair', 'entrance', 'window', 'person'].includes(type)) {
       return { shapeType: type };
     }
     return { shapeType: type === 'circle' ? 'circle' : 'polygon', sides: 4 };
@@ -837,29 +874,27 @@ document.querySelectorAll('.palette-card[data-type]').forEach((item) => {
 const dropTarget = document.querySelector('.canvas-wrapper') || canvas.wrapperEl;
 
 dropTarget.addEventListener('dragover', (e) => {
+  if (!e.dataTransfer.types.includes('application/x-venueflow-palette')) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'copy';
 });
 
 dropTarget.addEventListener('drop', async (e) => {
+  const raw = e.dataTransfer.getData('application/x-venueflow-palette');
+  if (!raw) return;
   e.preventDefault();
 
-  const raw = e.dataTransfer.getData('text/plain');
   let payload;
   try {
     payload = JSON.parse(raw);
   } catch {
-    if (['text', 'round-table', 'banquet-table', 'table', 'chair', 'entrance', 'window'].includes(raw)) {
-      payload = { shapeType: raw };
-    } else {
-      payload = { shapeType: raw === 'circle' ? 'circle' : 'polygon', sides: 4 };
-    }
+    return;
   }
 
   const pointer = canvas.getPointer(e);
-  const shape = createShape(pointer.x, pointer.y, payload);
 
-  if (shape) {
+  const finalizeDrop = async (shape) => {
+    if (!shape) return;
     canvas.add(shape);
     if (isBorderObject(shape)) {
       snapToBorder(shape, pointer);
@@ -892,7 +927,25 @@ dropTarget.addEventListener('drop', async (e) => {
       }
       await refreshObjectLists();
     }
+  };
+
+  if (payload.shapeType === 'group' && payload.groupData) {
+    fabric.util.enlivenObjects([payload.groupData], ([grp]) => {
+      if (!grp) return;
+      grp.set({
+        left: pointer.x,
+        top: pointer.y,
+        name: payload.name || grp.name || 'Group'
+      });
+      applyBorderControls(grp);
+      grp.setCoords();
+      finalizeDrop(grp);
+    });
+    return;
   }
+
+  const shape = createShape(pointer.x, pointer.y, payload);
+  await finalizeDrop(shape);
 });
 
 let clipboard = null;
@@ -1029,6 +1082,16 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
     e.preventDefault();
     redo();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'g') {
+    e.preventDefault();
+    groupSelected();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
+    e.preventDefault();
+    ungroupSelected();
     return;
   }
 });
@@ -1212,6 +1275,20 @@ canvas.on('object:scaling', (e) => {
         target.lockUniScaling = false;
         if (propRatioLock) propRatioLock.checked = false;
       }
+    }
+  } else if (target.type === 'group') {
+    if (target.flipX || pastX || target.width * target.scaleX < minSize) {
+      target.flipX = false;
+      target.scaleX = minSize / target.width;
+    }
+    if (target.flipY || pastY || target.height * target.scaleY < minSize) {
+      target.flipY = false;
+      target.scaleY = minSize / target.height;
+    }
+    if (['ml', 'mr', 'mt', 'mb'].includes(e.transform?.corner)) {
+      target.ratioLocked = false;
+      target.lockUniScaling = false;
+      if (propRatioLock) propRatioLock.checked = false;
     }
   } else if (target.type === 'ellipse') {
     if (target.flipX || pastX || target.rx * target.scaleX < minSize / 2) {
@@ -1455,7 +1532,41 @@ const ctxUndo = document.getElementById('ctx-undo');
 const ctxRedo = document.getElementById('ctx-redo');
 const ctxCopy = document.getElementById('ctx-copy');
 const ctxPaste = document.getElementById('ctx-paste');
+const ctxGroup = document.getElementById('ctx-group');
+const ctxUngroup = document.getElementById('ctx-ungroup');
 const ctxDelete = document.getElementById('ctx-delete');
+
+function groupSelected() {
+  const active = canvas.getActiveObject();
+  if (!active || active.type !== 'activeSelection') return;
+  const group = active.toGroup();
+  group.set({
+    name: 'Group',
+    ratioLocked: true,
+    lockUniScaling: true
+  });
+  applyBorderControls(group);
+  enforceLayerOrder();
+  canvas.setActiveObject(group);
+  canvas.requestRenderAll();
+  saveState();
+  updatePropertiesPanel();
+  updateContextMenuState();
+}
+
+function ungroupSelected() {
+  const active = canvas.getActiveObject();
+  if (!active || active.type !== 'group') return;
+  const selection = active.toActiveSelection();
+  selection.forEachObject((obj) => {
+    applyBorderControls(obj);
+  });
+  enforceLayerOrder();
+  canvas.requestRenderAll();
+  saveState();
+  updatePropertiesPanel();
+  updateContextMenuState();
+}
 
 function hideContextMenu() {
   if (ctxMenu) ctxMenu.style.display = 'none';
@@ -1473,13 +1584,18 @@ function updateHistoryButtons() {
 }
 
 function updateContextMenuState() {
-  const hasSelection = !!canvas.getActiveObject();
+  const active = canvas.getActiveObject();
+  const hasSelection = !!active;
+  const canGroup = !!(active && active.type === 'activeSelection');
+  const canUngroup = !!(active && active.type === 'group');
   const canUndo = undoStack.length > 1;
   const canRedo = redoStack.length > 0;
   if (ctxUndo) ctxUndo.disabled = !canUndo;
   if (ctxRedo) ctxRedo.disabled = !canRedo;
   if (ctxCopy) ctxCopy.disabled = !hasSelection;
   if (ctxPaste) ctxPaste.disabled = !clipboard;
+  if (ctxGroup) ctxGroup.disabled = !canGroup;
+  if (ctxUngroup) ctxUngroup.disabled = !canUngroup;
   if (ctxDelete) ctxDelete.disabled = !hasSelection;
 }
 
@@ -1488,7 +1604,10 @@ canvas.upperCanvasEl.addEventListener('contextmenu', (e) => {
   const pointer = canvas.getPointer(e);
   lastRightClickPointer = pointer;
   const target = canvas.findTarget(e);
-  if (target) {
+  const currentActive = canvas.getActiveObject();
+  if (currentActive && currentActive.type === 'activeSelection' && currentActive.containsPoint(pointer)) {
+    // Keep the multi-selection intact so Group is available
+  } else if (target) {
     if (canvas.getActiveObject() !== target) {
       canvas.setActiveObject(target);
       canvas.requestRenderAll();
@@ -1559,6 +1678,20 @@ if (ctxPaste) {
   });
 }
 
+if (ctxGroup) {
+  ctxGroup.addEventListener('click', () => {
+    groupSelected();
+    hideContextMenu();
+  });
+}
+
+if (ctxUngroup) {
+  ctxUngroup.addEventListener('click', () => {
+    ungroupSelected();
+    hideContextMenu();
+  });
+}
+
 if (ctxDelete) {
   ctxDelete.addEventListener('click', () => {
     deleteSelected();
@@ -1598,7 +1731,11 @@ const ratioGroup = document.getElementById('prop-ratio-group');
 function updatePreview(active) {
   if (!propPreview || !active) return;
   const maxW = 24, maxH = 16;
-  if (active.type === 'polygon') {
+  if (active.role === 'person') {
+    propPreview.innerHTML = `<svg width="${maxW}" height="${maxH}" viewBox="0 0 ${maxW} ${maxH}" fill="none"><ellipse cx="${maxW / 2}" cy="11" rx="7" ry="4" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.2"/><circle cx="${maxW / 2}" cy="5" r="3" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.2"/></svg>`;
+  } else if (active.type === 'group') {
+    propPreview.innerHTML = `<svg width="${maxW}" height="${maxH}" viewBox="0 0 ${maxW} ${maxH}" fill="none"><rect x="3" y="3" width="10" height="10" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/><circle cx="16" cy="8" r="5" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/></svg>`;
+  } else if (active.type === 'polygon') {
     const w = active.width * active.scaleX;
     const h = active.height * active.scaleY;
     const scale = Math.min((maxW - 2) / w, (maxH - 2) / h);
@@ -1707,6 +1844,32 @@ function setShapeDimension(active, isWidth, val) {
       active.set({ boxHeight: newH > minH ? newH : 0, scaleX: 1, scaleY: 1 });
       active.initDimensions();
       if (document.activeElement !== propLength) propLength.value = formatUnits(pxToUnits(active.height));
+    }
+  } else if (active.type === 'group') {
+    const baseW = Math.max(1, active.width);
+    const baseH = Math.max(1, active.height);
+    if (active.ratioLocked !== false) {
+      const currentW = baseW * active.scaleX;
+      const currentH = baseH * active.scaleY;
+      const ratio = currentW > 0 ? (currentH / currentW) : 1;
+      let wVal = isWidth ? val : (ratio > 0 ? val / ratio : val);
+      let hVal = isWidth ? val * ratio : val;
+      if (wVal > CANVAS_BASE_WIDTH) {
+        wVal = CANVAS_BASE_WIDTH;
+        hVal = wVal * ratio;
+      }
+      if (hVal > CANVAS_BASE_HEIGHT) {
+        hVal = CANVAS_BASE_HEIGHT;
+        wVal = ratio > 0 ? hVal / ratio : hVal;
+      }
+      wVal = Math.max(20, wVal);
+      hVal = Math.max(20, hVal);
+      active.set({ scaleX: wVal / baseW, scaleY: hVal / baseH });
+      if (document.activeElement !== propWidth) propWidth.value = formatUnits(pxToUnits(wVal));
+      if (document.activeElement !== propLength) propLength.value = formatUnits(pxToUnits(hVal));
+    } else {
+      const clamped = Math.max(20, Math.min(isWidth ? CANVAS_BASE_WIDTH : CANVAS_BASE_HEIGHT, val));
+      active.set(isWidth ? 'scaleX' : 'scaleY', clamped / (isWidth ? baseW : baseH));
     }
   }
   active.setCoords();
@@ -2065,23 +2228,25 @@ function updatePropertiesPanel() {
   if (!isSingle) return;
 
   const isText = active.type === 'textbox';
+  const isGroup = active.type === 'group';
   const isTable = active.role === 'table';
   const isChair = active.role === 'chair';
+  const isPerson = active.role === 'person';
   const isBorder = isBorderObject(active);
   const isPolygon = active.type === 'polygon';
   const isCircle = active.type === 'ellipse';
 
   if (document.activeElement !== propName) {
-    propName.value = active.name || (isText ? 'Text' : (isTable ? 'Table' : (isChair ? 'Chair' : (active.role === 'entrance' ? 'Entrance' : (active.role === 'window' ? 'Window' : (isPolygon ? 'Polygon' : 'Circle'))))));
+    propName.value = active.name || (isText ? 'Text' : (isGroup ? 'Group' : (isTable ? 'Table' : (isChair ? 'Chair' : (isPerson ? 'Person' : (active.role === 'entrance' ? 'Entrance' : (active.role === 'window' ? 'Window' : (isPolygon ? 'Polygon' : 'Circle'))))))));
   }
 
-  if (shapeTypeGroup) shapeTypeGroup.style.display = (isText || isBorder) ? 'none' : 'flex';
+  if (shapeTypeGroup) shapeTypeGroup.style.display = (isText || isBorder || isGroup || isPerson) ? 'none' : 'flex';
   if (dimensionsGroup) dimensionsGroup.style.display = 'flex';
   if (textGroup) textGroup.style.display = isText ? 'flex' : 'none';
   if (tableGroup) tableGroup.style.display = isTable ? 'flex' : 'none';
   if (doorGroup) doorGroup.style.display = active.role === 'entrance' ? 'flex' : 'none';
   if (rotationGroup) rotationGroup.style.display = isBorder ? 'none' : 'flex';
-  if (presetGroup) presetGroup.style.display = (isText || isTable || isChair || isBorder) ? 'none' : 'flex';
+  if (presetGroup) presetGroup.style.display = (isText || isTable || isChair || isPerson || isBorder) ? 'none' : 'flex';
 
   const w = (isCircle ? active.rx * 2 : active.width) * active.scaleX;
   const h = (isCircle ? active.ry * 2 : active.height) * active.scaleY;
@@ -2111,7 +2276,7 @@ function updatePropertiesPanel() {
       propShapeType.value = isPolygon ? 'polygon' : 'circle';
     }
 
-    if (sidesGroup) sidesGroup.style.display = (isPolygon && !isBorder) ? 'flex' : 'none';
+    if (sidesGroup) sidesGroup.style.display = (isPolygon && !isBorder && !isPerson) ? 'flex' : 'none';
     if (ratioGroup) ratioGroup.style.display = isBorder ? 'none' : 'flex';
 
     if (isTable) {
@@ -2286,6 +2451,33 @@ function createShape(x, y, config = {}) {
       tableId: config.tableId || null,
       pathOffset: { x: 0, y: 0 }
     });
+  }
+
+  if (config.shapeType === 'person') {
+    const width = config.width || metersToPx(0.5);
+    const height = config.height || metersToPx(0.32);
+    const pts = getRegularPolygonPoints(4, width, height);
+    const personObj = new fabric.Polygon(pts, {
+      left: x,
+      top: y,
+      width,
+      height,
+      angle,
+      fill: '#ede9fe',
+      stroke: '#5b21b6',
+      strokeWidth: 1.5,
+      originX: 'center',
+      originY: 'center',
+      objectCaching: false,
+      ratioLocked: true,
+      lockUniScaling: true,
+      name: config.name || 'Person',
+      sides: 4,
+      role: 'person',
+      pathOffset: { x: 0, y: 0 }
+    });
+    applyBorderControls(personObj);
+    return personObj;
   }
 
   if (config.shapeType === 'entrance' || config.shapeType === 'window') {
@@ -2864,6 +3056,10 @@ function buildObjectSvg(item) {
   const cx = size / 2;
   const cy = size / 2;
 
+  if (item.shape_type === 'group') {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="4" y="6" width="11" height="11" fill="#ffffff" stroke="#24222d" stroke-width="1.5"/><circle cx="18" cy="14" r="6" fill="#ffffff" stroke="#24222d" stroke-width="1.5"/></svg>`;
+  }
+
   if (item.shape_type === 'circle') {
     return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" xmlns="http://www.w3.org/2000/svg"><ellipse cx="${cx}" cy="${cy}" rx="${(pw / 2).toFixed(1)}" ry="${(ph / 2).toFixed(1)}" fill="#ffffff" stroke="#24222d" stroke-width="1.5"/></svg>`;
   }
@@ -2931,6 +3127,7 @@ function buildObjectCard(item, { fromPresetsTab }) {
       sides: item.sides ? Number(item.sides) : 4,
       ratioLocked: item.ratio_locked !== false,
       rotation: Number(item.rotation) || 0,
+      groupData: item.group_data || null,
       fromPresetsTab
     }));
   }
@@ -2984,16 +3181,21 @@ async function saveSelectedAsPreset() {
   const active = canvas.getActiveObject();
   if (!active || active.type === 'activeSelection' || active.type === 'textbox') return;
 
+  const isGroup = active.type === 'group';
   const isPolygon = active.type === 'polygon';
   const payload = {
-    name: (propName?.value || active.name || (isPolygon ? 'Polygon' : 'Circle')).trim(),
-    shape_type: isPolygon ? 'polygon' : 'circle',
-    width: Math.round((isPolygon ? active.width : active.rx * 2) * active.scaleX),
-    height: Math.round((isPolygon ? active.height : active.ry * 2) * active.scaleY),
+    name: (propName?.value || active.name || (isGroup ? 'Group' : (isPolygon ? 'Polygon' : 'Circle'))).trim(),
+    shape_type: isGroup ? 'group' : (isPolygon ? 'polygon' : 'circle'),
+    width: Math.round((isGroup ? active.width : (isPolygon ? active.width : active.rx * 2)) * active.scaleX),
+    height: Math.round((isGroup ? active.height : (isPolygon ? active.height : active.ry * 2)) * active.scaleY),
     sides: isPolygon ? (active.sides || 4) : null,
     ratio_locked: active.ratioLocked !== false,
     rotation: Math.round((((active.angle || 0) % 360) + 360) % 360)
   };
+
+  if (isGroup) {
+    payload.group_data = active.toObject(SERIALIZED_PROPS);
+  }
 
   if (currentFloormapId) {
     payload.floormap_id = currentFloormapId;
