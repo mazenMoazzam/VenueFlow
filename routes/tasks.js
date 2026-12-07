@@ -4,6 +4,7 @@ const {
   listEventMembers,
   createTask,
   listTasksForUser,
+  updateTaskForUser,
   setTaskCompleted,
   deleteTaskForUser
 } = require("../db");
@@ -70,6 +71,51 @@ router.post("/", async (req, res, next) => {
       createdByUserId: req.user.id
     });
     res.status(201).json(task);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/:id", async (req, res, next) => {
+  if (!isPositiveInteger(req.params.id)) {
+    return res.status(404).json({ errors: ["Task not found"] });
+  }
+
+  const input = req.body || {};
+  const errors = validateTaskInput(input);
+  if (typeof input.completed !== "boolean") {
+    errors.push("completed must be true or false");
+  }
+  if (errors.length > 0) {
+    return res.status(400).json({ errors });
+  }
+
+  try {
+    if (!(await canAccessEvent(input.event_id, req.user.id))) {
+      return res.status(404).json({ errors: ["Event not found"] });
+    }
+
+    const assigneeId = isMissing(input.assigned_to_user_id)
+      ? null
+      : Number(input.assigned_to_user_id);
+    if (assigneeId !== null) {
+      const members = await listEventMembers(input.event_id, req.user.id);
+      if (!members.some((member) => Number(member.id) === assigneeId)) {
+        return res.status(400).json({ errors: ["Choose someone who belongs to this event"] });
+      }
+    }
+
+    const task = await updateTaskForUser(req.params.id, req.user.id, {
+      eventId: input.event_id,
+      title: input.title,
+      dueDate: input.due_date,
+      assignedToUserId: assigneeId,
+      completed: input.completed
+    });
+    if (!task) {
+      return res.status(404).json({ errors: ["Task not found"] });
+    }
+    res.json(task);
   } catch (error) {
     next(error);
   }

@@ -2,7 +2,6 @@ import { toDateKey } from "./calendar.js";
 import { showErrors, clearErrors } from "./form-errors.js";
 
 const dueDateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
-const eventColors = ["#2f5d46", "#ad7050", "#8673a1", "#4f8197", "#9a8038"];
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
@@ -113,7 +112,7 @@ function makeEventMemberItem(member, onRemove, canManage) {
   return item;
 }
 
-function taskItem(task, currentUserId, onToggle, onDelete) {
+function taskItem(task, currentUserId, onToggle, onDelete, onEdit) {
   const item = createElement("li", "task-item");
   item.classList.toggle("is-overdue", isOverdue(task));
   item.classList.toggle("is-complete", Boolean(task.completed_at));
@@ -124,11 +123,14 @@ function taskItem(task, currentUserId, onToggle, onDelete) {
   checkbox.setAttribute("aria-label", `${checkbox.checked ? "Reopen" : "Complete"} ${task.title}`);
   checkbox.addEventListener("change", () => onToggle(task, checkbox));
 
-  const content = createElement("div", "task-item-content");
+  const content = createElement("button", "task-item-content task-open-edit");
+  content.type = "button";
+  content.setAttribute("aria-label", `Edit task ${task.title}`);
+  content.setAttribute("aria-haspopup", "dialog");
+  content.addEventListener("click", () => onEdit(task, content));
   content.append(createElement("span", "task-title", task.title));
-  const meta = createElement("div", "task-item-meta");
-  const eventMeta = createElement("span", "task-event-meta", task.event_name);
-  eventMeta.style.setProperty("--task-event-color", eventColors[(Number(task.event_id) - 1) % eventColors.length]);
+  const meta = createElement("span", "task-item-meta");
+  const eventMeta = createElement("span", `task-event-meta task-event-color-${(Number(task.event_id) - 1) % 5}`, task.event_name);
   meta.append(eventMeta, createElement("span", "task-due-date", isOverdue(task) ? `Overdue · ${dateLabel(task.due_date)}` : dateLabel(task.due_date)));
   content.append(meta);
 
@@ -143,6 +145,9 @@ function taskItem(task, currentUserId, onToggle, onDelete) {
   remove.setAttribute("aria-label", `Delete task ${task.title}`);
   remove.addEventListener("click", () => onDelete(task, remove));
   item.append(checkbox, content, avatar, remove);
+  item.addEventListener("click", (event) => {
+    if (!event.target.closest(".task-checkbox, .task-delete, .task-open-edit")) onEdit(task, content);
+  });
   return item;
 }
 
@@ -160,6 +165,15 @@ export async function createTaskPanel(container) {
   const memberResultDialog = document.getElementById("task-member-result-dialog");
   const memberResultName = document.getElementById("task-member-result-name");
   const memberResultEvent = document.getElementById("task-member-result-event");
+  const editDialog = document.getElementById("task-edit-dialog");
+  const editForm = document.getElementById("task-edit-form");
+  const editErrors = document.getElementById("task-edit-errors");
+  const editTitle = editForm.elements.namedItem("title");
+  const editEvent = editForm.elements.namedItem("event_id");
+  const editAssignee = editForm.elements.namedItem("assigned_to_user_id");
+  const editDue = editForm.elements.namedItem("due_date");
+  const editCompleted = editForm.elements.namedItem("completed");
+  const editSubmit = editForm.querySelector('[type="submit"]');
   let activeTab = "all";
   let events = [];
   const initialTaskData = container.querySelector("#initial-task-data");
@@ -168,6 +182,9 @@ export async function createTaskPanel(container) {
   let membersForm;
   let membersList;
   let assigneeRequestVersion = 0;
+  let editAssigneeRequestVersion = 0;
+  let editingTask = null;
+  let editTrigger = null;
 
   try {
     events = await requestJson("/api/events");
@@ -194,7 +211,7 @@ export async function createTaskPanel(container) {
       return;
     }
     const list = createElement("ul", "task-list");
-    for (const task of visibleTasks) list.append(taskItem(task, currentUserId, toggleTask, removeTask));
+    for (const task of visibleTasks) list.append(taskItem(task, currentUserId, toggleTask, removeTask, openEditTask));
     listArea.replaceChildren(list);
   }
 
@@ -232,6 +249,97 @@ export async function createTaskPanel(container) {
     taskForm.assignee.value = String(currentUserId);
     taskForm.submit.disabled = false;
   }
+
+  async function loadEditAssignees(preferredId = "") {
+    const requestVersion = ++editAssigneeRequestVersion;
+    editSubmit.disabled = true;
+    editAssignee.replaceChildren(createElement("option", null, "Loading teammates…"));
+    try {
+      const members = await requestJson(`/api/events/${editEvent.value}/members`);
+      if (requestVersion !== editAssigneeRequestVersion || !editDialog.open) return;
+      const unassigned = createElement("option", null, "Unassigned");
+      unassigned.value = "";
+      editAssignee.replaceChildren(unassigned);
+      for (const member of members) {
+        const label = Number(member.id) === currentUserId ? `${member.display_name} (you)` : member.display_name;
+        const option = createElement("option", null, label);
+        option.value = member.id;
+        editAssignee.append(option);
+      }
+      editAssignee.value = preferredId;
+      if (editAssignee.selectedIndex < 0) editAssignee.value = "";
+      editSubmit.disabled = false;
+    } catch (error) {
+      if (requestVersion === editAssigneeRequestVersion && editDialog.open) {
+        showErrors(editErrors, [error.message]);
+      }
+    }
+  }
+
+  function openEditTask(task, trigger) {
+    editingTask = task;
+    editTrigger = trigger;
+    clearErrors(editErrors);
+    editForm.reset();
+    editTitle.value = task.title;
+    const eventOptions = makeEventSelect(events);
+    if (!events.some((event) => String(event.id) === String(task.event_id))) {
+      const currentEvent = createElement("option", null, task.event_name);
+      currentEvent.value = task.event_id;
+      eventOptions.append(currentEvent);
+    }
+    editEvent.replaceChildren(...eventOptions.options);
+    editEvent.value = String(task.event_id);
+    editDue.value = task.due_date || "";
+    editCompleted.checked = Boolean(task.completed_at);
+    editDialog.showModal();
+    loadEditAssignees(task.assigned_to_user_id == null ? "" : String(task.assigned_to_user_id));
+    editTitle.focus();
+  }
+
+  function closeEditTask() {
+    editDialog.close();
+  }
+
+  editEvent.addEventListener("change", () => {
+    clearErrors(editErrors);
+    loadEditAssignees("");
+  });
+  editForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!editingTask) return;
+    editSubmit.disabled = true;
+    clearErrors(editErrors);
+    try {
+      await requestJson(`/api/tasks/${editingTask.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          title: editTitle.value,
+          event_id: editEvent.value,
+          assigned_to_user_id: editAssignee.value,
+          due_date: editDue.value,
+          completed: editCompleted.checked
+        })
+      });
+      closeEditTask();
+      await refreshTasks();
+    } catch (error) {
+      showErrors(editErrors, error.message.split("\n"));
+    } finally {
+      editSubmit.disabled = false;
+    }
+  });
+  document.getElementById("close-task-edit").addEventListener("click", closeEditTask);
+  document.getElementById("cancel-task-edit").addEventListener("click", closeEditTask);
+  editDialog.addEventListener("click", (event) => {
+    if (event.target === editDialog) closeEditTask();
+  });
+  editDialog.addEventListener("close", () => {
+    ++editAssigneeRequestVersion;
+    editingTask = null;
+    if (editTrigger?.isConnected) editTrigger.focus();
+    editTrigger = null;
+  });
 
   function canManageSelectedEvent() {
     const selected = events.find((event) => String(event.id) === membersForm.event.value);
