@@ -104,6 +104,13 @@ export function openEditEvent(event) {
   dialog.showModal();
 }
 
+async function openEditEventById(eventId) {
+  const response = await fetch(`/api/events/${encodeURIComponent(eventId)}`);
+  const event = await response.json();
+  if (!response.ok) throw new Error("Unable to load event");
+  openEditEvent(event);
+}
+
 if (dialog) {
   const openButton = document.getElementById("open-create-event");
   const closeButton = dialog.querySelector(".dialog-close");
@@ -136,10 +143,8 @@ if (dialog) {
         resultTitle.textContent = "Event deleted";
         editButton.hidden = true;
       } else {
-        resultMessage.textContent = result.action === "updated"
-          ? `${result.name} was updated successfully.`
-          : `${result.name} was created successfully.`;
-        resultTitle.textContent = result.action === "updated" ? "Changes saved" : "Event created";
+        resultMessage.textContent = `${result.name} was updated successfully.`;
+        resultTitle.textContent = "Changes saved";
         editButton.hidden = false;
       }
       resultDialog.showModal();
@@ -154,15 +159,18 @@ if (dialog) {
   document.getElementById("edit-created-event").addEventListener("click", async () => {
     if (!editingEventId) return;
     try {
-      const response = await fetch(`/api/events/${encodeURIComponent(editingEventId)}`);
-      const event = await response.json();
-      if (!response.ok) throw new Error("Unable to load event");
+      await openEditEventById(editingEventId);
       resultDialog.close();
-      openEditEvent(event);
     } catch {
       resultMessage.textContent = "Could not open this event for editing. Please refresh and try again.";
     }
   });
+
+  const eventIdToEdit = new URLSearchParams(window.location.search).get("edit");
+  if (eventIdToEdit) {
+    history.replaceState(null, "", "/");
+    openEditEventById(eventIdToEdit).catch(() => {});
+  }
 }
 
 function toIsoOrEmpty(localDateTime) {
@@ -209,16 +217,17 @@ async function submitEvent(submission) {
 
     await saveFloorplanNameIfEditing();
 
-    if (dialog) {
-      sessionStorage.setItem("venueflow-event-result", JSON.stringify({
-        id: body.id,
-        name: body.name,
-        action: editingEventId ? "updated" : "created"
-      }));
-      window.location.href = "/";
-    } else {
-      window.location.href = `/event.html?id=${encodeURIComponent(body.id)}`;
+    if (!editingEventId) {
+      window.location.href = `/events/${encodeURIComponent(body.id)}`;
+      return;
     }
+
+    sessionStorage.setItem("venueflow-event-result", JSON.stringify({
+      id: body.id,
+      name: body.name,
+      action: "updated"
+    }));
+    window.location.href = "/";
   } catch {
     showErrors(errorList, ["Unable to create the event. Please try again."]);
   } finally {

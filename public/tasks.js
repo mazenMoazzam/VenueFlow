@@ -33,8 +33,12 @@ function dateLabel(dateKey) {
   return dueDateFormat.format(new Date(year, month - 1, day));
 }
 
-function isOverdue(task) {
+export function isOverdue(task) {
   return !task.completed_at && task.due_date && task.due_date < toDateKey(new Date());
+}
+
+export function dueDateText(task) {
+  return isOverdue(task) ? `Overdue · ${dateLabel(task.due_date)}` : dateLabel(task.due_date);
 }
 
 function makeEventSelect(events, name = "event_id") {
@@ -135,7 +139,7 @@ function taskItem(task, currentUserId, onToggle, onEdit) {
   content.append(createElement("span", "task-title", task.title));
   const meta = createElement("span", "task-item-meta");
   const eventMeta = createElement("span", `task-event-meta task-event-color-${(Number(task.event_id) - 1) % 5}`, task.event_name);
-  meta.append(eventMeta, createElement("span", "task-due-date", isOverdue(task) ? `Overdue · ${dateLabel(task.due_date)}` : dateLabel(task.due_date)));
+  meta.append(eventMeta, createElement("span", "task-due-date", dueDateText(task)));
   content.append(meta);
 
   const assigneeLabel = task.assignee_id && Number(task.assignee_id) === currentUserId ? "You" : (task.assignee_name || "Unassigned");

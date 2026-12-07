@@ -10,9 +10,10 @@ const objectsRouter = require("./routes/objects");
 const placesRouter = require("./routes/places");
 const budgetRouter = require("./routes/budget");
 const notesRouter = require("./routes/notes");
+const eventPagesRouter = require("./routes/eventPages");
 const authRouter = require("./routes/auth");
 const { requireAuth } = require("./middleware/auth");
-const { pool, initializeDatabase, listEventsForUser, listTasksForUser, findEventForUser, findAccessibleEvent } = require("./db");
+const { pool, initializeDatabase, listEventsForUser, listTasksForUser, findEventForUser } = require("./db");
 const { isPositiveInteger } = require("./routes/validation");
 
 const app = express();
@@ -62,6 +63,7 @@ app.use("/api/places", requireAuth, placesRouter);
 app.use("/api/budget", requireAuth, budgetRouter);
 app.use("/api/notes", requireAuth, notesRouter);
 app.use("/", authRouter);
+app.use("/events", requireAuth, eventPagesRouter);
 
 app.get("/", requireAuth, async (req, res, next) => {
   try {
@@ -96,26 +98,6 @@ app.get("/floormap", requireAuth, async (req, res, next) => {
     next(error);
   }
 });
-
-function renderEventPage(view) {
-  return async (req, res, next) => {
-    try {
-      const event = isPositiveInteger(req.params.id)
-        ? await findAccessibleEvent(req.params.id, req.user.id)
-        : null;
-      if (!event) {
-        return res.status(404).send("Page not found");
-      }
-
-      res.render(view, { event });
-    } catch (error) {
-      next(error);
-    }
-  };
-}
-
-app.get("/events/:id/budget", requireAuth, renderEventPage("budget"));
-app.get("/events/:id/notes", requireAuth, renderEventPage("notes"));
 
 app.use((_req, res) => {
   res.status(404).send("Page not found");

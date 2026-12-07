@@ -573,8 +573,39 @@ body {
 /* Event details */
 
 .event-page {
-  max-width: 860px;
+  max-width: 1100px;
   margin: 0 auto;
+}
+
+.event-page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.event-page-header h1 { margin: 0; font-size: 26px; font-weight: 600; overflow-wrap: anywhere; }
+.event-page-subtitle { margin: 4px 0 0; color: var(--color-muted); }
+.event-page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.event-page-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.event-page-main, .event-page-side { display: grid; gap: 16px; min-width: 0; }
+.event-page .event-fields { margin-top: 16px; }
+.event-page .event-fields dt { color: var(--color-muted); font-size: 12px; font-weight: 500; }
+.event-page-section-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.event-page-count { color: var(--color-muted); font-size: 12px; }
+.event-page-tasks .task-list { margin: 0 -16px; padding: 0; list-style: none; border-top: 1px solid var(--color-border); }
+.event-page-tasks .event-page-task { grid-template-columns: minmax(0, 1fr) auto; cursor: default; }
+.event-page-tasks .event-page-task:hover { background: none; }
+.event-page-assignee { color: var(--color-muted); font-size: 12px; }
+.event-page-link { display: inline-block; margin-top: 12px; color: var(--color-accent); font-size: 13px; }
+.event-page-people { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.event-page-people li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.event-page-people strong { font-weight: 500; overflow-wrap: anywhere; }
+.event-page-people span { color: var(--color-muted); overflow-wrap: anywhere; text-align: right; }
+.event-page-rsvp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; text-align: center; }
+.event-page-rsvp div { padding: 8px 4px; background: var(--color-bg); border-radius: 6px; }
+.event-page-rsvp dt { color: var(--color-muted); font-size: 11px; }
+.event-page-rsvp dd { margin: 2px 0 0; font-size: 18px; font-weight: 600; }
+.event-page-people .event-page-rsvp-status.is-accepted { color: var(--color-accent); }
+.event-page-people .event-page-rsvp-status.is-declined { color: #9b3c36; }
+.event-page-map { margin-top: 18px; cursor: pointer; }
+
+@media (max-width: 860px) {
+  .event-page-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
 .event-back {
