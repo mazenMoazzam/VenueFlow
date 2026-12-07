@@ -251,17 +251,12 @@
           </button>
         </div>
         <p class="event-details-shared" id="event-details-shared" hidden></p>
-        <section class="event-guests" aria-labelledby="event-guests-title">
-          <h3 id="event-guests-title">Attendees</h3>
-          <p class="event-guests-summary" id="event-guests-summary"></p>
-          <ul class="event-guests-list" id="event-guests-list"></ul>
-          <p class="event-guests-empty" id="event-guests-empty" hidden>No guests invited yet.</p>
-          <p class="event-guests-message" id="event-guests-message" role="status" hidden></p>
-          <form class="event-guests-form" id="event-guests-form">
-            <label>Name <input name="name" autocomplete="name" /></label>
-            <label>Email <input name="email" type="email" required autocomplete="email" /></label>
-            <button class="button button-secondary" type="submit">Invite</button>
-          </form>
+        <section class="event-guests-preview">
+          <div class="event-guests-preview-heading">
+            <button class="event-guests-open" id="open-event-guests" type="button">Attendees</button>
+            <button class="button button-secondary" id="open-rsvp-card" type="button">Invite with link</button>
+          </div>
+          <p class="event-guests-summary" id="event-guests-summary">No guests invited yet.</p>
         </section>
         <div class="event-details-actions">
           <button class="button button-danger" id="delete-event" type="button">Delete event</button>
@@ -282,6 +277,24 @@
           <button class="button button-danger" id="confirm-delete-event" type="button">Delete event</button>
         </div>
       </section>
+    </dialog>
+
+    <dialog class="event-details-dialog" id="event-guests-dialog" aria-labelledby="event-guests-dialog-title">
+      <div class="event-dialog-header">
+        <h2 id="event-guests-dialog-title">Attendees</h2>
+        <button class="dialog-close" id="close-event-guests" type="button" aria-label="Close attendees">×</button>
+      </div>
+      <div class="event-details-content">
+        <p class="event-guests-message" id="event-guests-message" role="status" hidden></p>
+        <ul class="event-guests-list" id="event-guests-list"></ul>
+        <p class="event-guests-empty" id="event-guests-empty" hidden>No guests invited yet.</p>
+        <form class="event-guests-form" id="event-guests-form">
+          <label>Name <input name="name" autocomplete="name" /></label>
+          <label>Email <input name="email" type="email" required autocomplete="email" /></label>
+          <button class="button button-secondary" type="submit">Invite</button>
+          <p class="event-guests-form-note">Add a guest, then copy their RSVP link and send it to them.</p>
+        </form>
+      </div>
     </dialog>
 
     <dialog class="event-details-dialog event-map-dialog" id="event-map-dialog" aria-labelledby="event-map-title">

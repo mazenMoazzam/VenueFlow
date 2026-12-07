@@ -37,6 +37,7 @@ if (detailsDialog) {
   const guestsSummary = document.getElementById("event-guests-summary");
   const guestsMessage = document.getElementById("event-guests-message");
   const guestsForm = document.getElementById("event-guests-form");
+  const guestsDialog = document.getElementById("event-guests-dialog");
   const guestStatusLabels = { pending: "Pending", accepted: "Coming", declined: "Not coming" };
   let previewCanvas = null;
   let largePreviewCanvas = null;
@@ -351,7 +352,7 @@ if (detailsDialog) {
     }
 
     guestsSummary.textContent = invitations.length === 0
-      ? ""
+      ? "No guests invited yet."
       : `${invitations.length} invited · ${counts.pending} pending · ${counts.accepted} coming · ${counts.declined} not coming`;
     guestsEmpty.hidden = invitations.length > 0;
     guestsList.replaceChildren(...invitations.map((invitation) => {
@@ -399,7 +400,7 @@ if (detailsDialog) {
       if (!response.ok) throw new Error("Unable to load guests");
       renderGuests(await response.json());
     } catch {
-      guestsSummary.textContent = "";
+      guestsSummary.textContent = "Unable to load guests.";
       guestsMessage.textContent = "Unable to load guests.";
       guestsMessage.hidden = false;
     }
@@ -456,7 +457,23 @@ if (detailsDialog) {
     }
   });
 
-  const closeDetails = () => detailsDialog.close();
+  function openGuestsDialog(focusInvite) {
+    if (!selectedEvent || !guestsDialog) return;
+    guestsDialog.showModal();
+    if (focusInvite) guestsForm.elements.name.focus();
+  }
+
+  document.getElementById("open-event-guests").addEventListener("click", () => openGuestsDialog(false));
+  document.getElementById("open-rsvp-card").addEventListener("click", () => openGuestsDialog(true));
+  document.getElementById("close-event-guests").addEventListener("click", () => guestsDialog.close());
+  guestsDialog.addEventListener("click", (event) => {
+    if (event.target === guestsDialog) guestsDialog.close();
+  });
+
+  const closeDetails = () => {
+    guestsDialog.close();
+    detailsDialog.close();
+  };
   document.getElementById("close-event-details").addEventListener("click", closeDetails);
   document.getElementById("close-event-details-footer").addEventListener("click", closeDetails);
   detailsDialog.addEventListener("click", (event) => {
