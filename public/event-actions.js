@@ -32,6 +32,12 @@ if (detailsDialog) {
   const fpLargeEl = document.getElementById("event-fp-large");
   const fpOpenEditorLink = document.getElementById("event-fp-open-editor");
   const closeFpDialogBtn = document.getElementById("close-event-fp-dialog");
+  const guestsList = document.getElementById("event-guests-list");
+  const guestsEmpty = document.getElementById("event-guests-empty");
+  const guestsSummary = document.getElementById("event-guests-summary");
+  const guestsMessage = document.getElementById("event-guests-message");
+  const guestsForm = document.getElementById("event-guests-form");
+  const guestStatusLabels = { pending: "Pending", accepted: "Coming", declined: "Not coming" };
   let previewCanvas = null;
   let largePreviewCanvas = null;
   let hasMap = false;
@@ -338,6 +344,48 @@ if (detailsDialog) {
     return value ? value.charAt(0).toUpperCase() + value.slice(1) : "—";
   }
 
+  function renderGuests(invitations) {
+    const counts = { pending: 0, accepted: 0, declined: 0 };
+    for (const invitation of invitations) {
+      if (counts[invitation.status] !== undefined) counts[invitation.status] += 1;
+    }
+
+    guestsSummary.textContent = invitations.length === 0
+      ? ""
+      : `${invitations.length} invited · ${counts.pending} pending · ${counts.accepted} coming · ${counts.declined} not coming`;
+    guestsEmpty.hidden = invitations.length > 0;
+    guestsList.replaceChildren(...invitations.map((invitation) => {
+      const item = document.createElement("li");
+      item.className = "event-guest";
+      const name = document.createElement("span");
+      name.className = "event-guest-name";
+      name.textContent = invitation.name || invitation.email;
+      const meta = document.createElement("span");
+      meta.className = "event-guest-meta";
+      const status = guestStatusLabels[invitation.status] || invitation.status;
+      meta.textContent = invitation.name ? `${invitation.email} · ${status}` : status;
+      item.append(name, meta);
+      return item;
+    }));
+  }
+
+  async function loadGuests(eventId) {
+    guestsMessage.hidden = true;
+    guestsList.replaceChildren();
+    guestsEmpty.hidden = true;
+    guestsSummary.textContent = "Loading guests…";
+
+    try {
+      const response = await fetch(`/api/events/${encodeURIComponent(eventId)}/invitations`);
+      if (!response.ok) throw new Error("Unable to load guests");
+      renderGuests(await response.json());
+    } catch {
+      guestsSummary.textContent = "";
+      guestsMessage.textContent = "Unable to load guests.";
+      guestsMessage.hidden = false;
+    }
+  }
+
   async function showEvent(eventId) {
     selectedEvent = null;
     detailsContent.hidden = true;
@@ -371,6 +419,7 @@ if (detailsDialog) {
       notesLink.href = `/events/${encodeURIComponent(event.id)}/notes`;
       detailsMessage.hidden = true;
       detailsContent.hidden = false;
+      loadGuests(event.id);
     } catch {
       detailsMessage.textContent = "Unable to load this event. Please close the dialog and try again.";
     }
@@ -432,6 +481,40 @@ if (detailsDialog) {
       if (event.target === fpDialog) fpDialog.close();
     });
   }
+
+  guestsForm.addEventListener("submit", async (submitEvent) => {
+    submitEvent.preventDefault();
+    if (!selectedEvent) return;
+
+    const button = guestsForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    guestsMessage.hidden = true;
+
+    try {
+      const response = await fetch(`/api/events/${encodeURIComponent(selectedEvent.id)}/invitations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: guestsForm.elements.name.value,
+          email: guestsForm.elements.email.value
+        })
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        guestsMessage.textContent = (body.errors || ["Unable to invite this guest."]).join(" ");
+        guestsMessage.hidden = false;
+        return;
+      }
+
+      guestsForm.reset();
+      await loadGuests(selectedEvent.id);
+    } catch {
+      guestsMessage.textContent = "Unable to invite this guest. Please try again.";
+      guestsMessage.hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   editButton.addEventListener("click", () => {
     if (!selectedEvent) return;
