@@ -362,6 +362,39 @@ async function listTasksForUser(userId) {
   return result.rows;
 }
 
+async function updateTaskForUser(taskId, userId, { eventId, title, dueDate, assignedToUserId, completed }) {
+  const result = await pool.query(
+    `
+      UPDATE tasks
+      SET event_id = $3,
+          title = $4,
+          due_date = $5,
+          assigned_to_user_id = $6,
+          completed_at = CASE WHEN $7 THEN COALESCE(tasks.completed_at, NOW()) ELSE NULL END,
+          updated_at = NOW()
+      FROM events AS original_event
+      WHERE tasks.id = $1
+        AND original_event.id = tasks.event_id
+        AND (original_event.owner_user_id = $2 OR EXISTS (
+          SELECT 1 FROM event_members
+          WHERE event_members.event_id = original_event.id AND event_members.user_id = $2
+        ))
+        AND EXISTS (
+          SELECT 1 FROM events AS new_event
+          WHERE new_event.id = $3
+            AND (new_event.owner_user_id = $2 OR EXISTS (
+              SELECT 1 FROM event_members
+              WHERE event_members.event_id = new_event.id AND event_members.user_id = $2
+            ))
+        )
+      RETURNING tasks.*
+    `,
+    [taskId, userId, eventId, title.trim(), dueDate || null, assignedToUserId, completed]
+  );
+
+  return result.rows[0] || null;
+}
+
 async function setTaskCompleted(taskId, userId, completed) {
   const result = await pool.query(
     `
@@ -946,6 +979,7 @@ module.exports = {
   deleteEventForUser,
   createTask,
   listTasksForUser,
+  updateTaskForUser,
   setTaskCompleted,
   deleteTaskForUser,
   createFloormap,

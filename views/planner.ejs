@@ -107,15 +107,14 @@
                 <% const assigneeInitials = assigneeName === "You" ? "You" : assigneeName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase(); %>
                 <li class="task-item<%= task.completed_at ? " is-complete" : "" %>" data-task-id="<%= task.id %>">
                   <input class="task-checkbox" type="checkbox" <%= task.completed_at ? "checked" : "" %> aria-label="<%= task.completed_at ? "Reopen" : "Complete" %> <%= task.title %>" />
-                  <div class="task-item-content">
+                  <button class="task-item-content task-open-edit" type="button" aria-label="Edit task <%= task.title %>" aria-haspopup="dialog">
                     <span class="task-title"><%= task.title %></span>
-                    <div class="task-item-meta">
-                      <span class="task-event-meta" style="--task-event-color: <%= ["#2f5d46", "#ad7050", "#8673a1", "#4f8197", "#9a8038"][(Number(task.event_id) - 1) % 5] %>"><%= task.event_name %></span>
+                    <span class="task-item-meta">
+                      <span class="task-event-meta task-event-color-<%= (Number(task.event_id) - 1) % 5 %>"><%= task.event_name %></span>
                       <span class="task-due-date"><%= task.due_date ? new Date(`${task.due_date}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "No due date" %></span>
-                    </div>
-                  </div>
+                    </span>
+                  </button>
                   <span class="task-assignee-avatar" title="Assigned to <%= assigneeName %>" aria-label="Assigned to <%= assigneeName %>"><%= assigneeInitials || "?" %></span>
-                  <button class="task-delete" type="button" aria-label="Delete task <%= task.title %>">×</button>
                 </li>
               <% }); %>
             </ul>
@@ -126,6 +125,36 @@
         </aside>
       </div>
     </main>
+
+    <dialog class="event-dialog task-edit-dialog" id="task-edit-dialog" aria-labelledby="task-edit-title">
+      <div class="event-dialog-header">
+        <h2 id="task-edit-title">Edit task</h2>
+        <button class="dialog-close" id="close-task-edit" type="button" aria-label="Close dialog">×</button>
+      </div>
+      <form class="panel event-form task-edit-form" id="task-edit-form" novalidate>
+        <ul class="form-errors" id="task-edit-errors" role="alert" hidden></ul>
+        <label class="form-field"><span>Task</span><input name="title" required maxlength="200" /></label>
+        <label class="form-field"><span>Event</span><select name="event_id" required></select></label>
+        <label class="form-field"><span>Assign to</span><select name="assigned_to_user_id"></select></label>
+        <label class="form-field"><span>Due date <em>(optional)</em></span><input name="due_date" type="date" /></label>
+        <label class="task-edit-completed"><input name="completed" type="checkbox" /> Completed</label>
+        <div class="form-actions">
+          <button class="button button-danger" id="show-task-delete" type="button">Delete task</button>
+          <span class="task-edit-action-spacer"></span>
+          <button class="button button-secondary" id="cancel-task-edit" type="button">Cancel</button>
+          <button class="button button-primary" type="submit">Save changes</button>
+        </div>
+      </form>
+      <section class="task-delete-confirm" id="task-delete-confirm" hidden>
+        <h3>Delete this task?</h3>
+        <p id="task-delete-description">This will permanently remove the task.</p>
+        <ul class="form-errors" id="task-delete-errors" role="alert" hidden></ul>
+        <div class="form-actions">
+          <button class="button button-secondary" id="keep-task" type="button">Keep task</button>
+          <button class="button button-danger" id="confirm-task-delete" type="button">Delete task</button>
+        </div>
+      </section>
+    </dialog>
 
     <dialog class="event-dialog" id="create-event-dialog" aria-labelledby="create-event-title">
       <div class="event-dialog-header">
