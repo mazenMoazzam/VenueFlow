@@ -24,6 +24,7 @@ fabric.Object.prototype.padding = 0;
 
 const CANVAS_MAX_WIDTH = 800;
 const CANVAS_MAX_HEIGHT = 600;
+const WALL_PAD = 42;
 
 let roomWidth = 18;
 let roomLength = 12;
@@ -41,6 +42,54 @@ fabric.Object.prototype.controls.mtr = createRotationControl();
 if (fabric.Textbox?.prototype?.controls) {
   fabric.Textbox.prototype.controls.mtr = createRotationControl();
 }
+
+canvas.on('before:render', () => {
+  const ctx = canvas.getContext();
+  if (!ctx) return;
+  ctx.save();
+  const vt = canvas.viewportTransform;
+  ctx.transform(vt[0], vt[1], vt[2], vt[3], vt[4], vt[5]);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, CANVAS_BASE_WIDTH, CANVAS_BASE_HEIGHT);
+
+  if (showGrid) {
+    const majorStep = roomUnit === 'm' ? pixelsPerUnit : pixelsPerUnit * 5;
+    if (GRID_SIZE > 0) {
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1 / canvasZoom;
+      for (let x = GRID_SIZE; x < CANVAS_BASE_WIDTH; x += GRID_SIZE) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, CANVAS_BASE_HEIGHT);
+      }
+      for (let y = GRID_SIZE; y < CANVAS_BASE_HEIGHT; y += GRID_SIZE) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(CANVAS_BASE_WIDTH, y);
+      }
+      ctx.stroke();
+    }
+    if (majorStep > 0) {
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 1 / canvasZoom;
+      for (let x = majorStep; x < CANVAS_BASE_WIDTH; x += majorStep) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, CANVAS_BASE_HEIGHT);
+      }
+      for (let y = majorStep; y < CANVAS_BASE_HEIGHT; y += majorStep) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(CANVAS_BASE_WIDTH, y);
+      }
+      ctx.stroke();
+    }
+  }
+
+  ctx.strokeStyle = '#24222d';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(0, 0, CANVAS_BASE_WIDTH, CANVAS_BASE_HEIGHT);
+  ctx.restore();
+});
 
 let canvasZoom = 1;
 let showGrid = true;
@@ -69,10 +118,138 @@ function generateTableId() {
   return `tbl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function isBorderObject(obj) {
+  return Boolean(obj && (obj.role === 'entrance' || obj.role === 'window'));
+}
+
+function applyBorderControls(obj) {
+  if (!isBorderObject(obj)) return;
+  obj.setControlsVisibility({
+    mt: false,
+    mb: false,
+    tl: false,
+    tr: false,
+    bl: false,
+    br: false,
+    mtr: false,
+    ml: true,
+    mr: true
+  });
+
+  obj._render = function (ctx) {
+    const w = this.width || 60;
+    const h = this.height || 10;
+
+    if (this.role === 'window') {
+      ctx.save();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, 0);
+      ctx.lineTo(w / 2, 0);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (this.role === 'entrance') {
+      const dir = this.swing === 'out' ? -1 : 1;
+      const isDouble = this.doorStyle === 'double';
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+
+      ctx.strokeStyle = '#166534';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, -h / 2);
+      ctx.lineTo(-w / 2, h / 2);
+      ctx.moveTo(w / 2, -h / 2);
+      ctx.lineTo(w / 2, h / 2);
+      ctx.stroke();
+
+      if (this.doorStyle === 'none') {
+        ctx.restore();
+        return;
+      }
+
+      if (isDouble) {
+        const r = w / 2;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-w / 2, 0);
+        ctx.lineTo(-w / 2, dir * r);
+        ctx.moveTo(w / 2, 0);
+        ctx.lineTo(w / 2, dir * r);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(-w / 2, 0, r, 0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, dir < 0);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(w / 2, 0, r, Math.PI, dir > 0 ? Math.PI / 2 : 1.5 * Math.PI, dir > 0);
+        ctx.stroke();
+      } else {
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-w / 2, 0);
+        ctx.lineTo(-w / 2, dir * w);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(-w / 2, 0, w, 0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, dir < 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  };
+}
+
+function snapToBorder(obj, pointer, forcedSide = null) {
+  if (!isBorderObject(obj)) return;
+  const px = pointer && typeof pointer.x === 'number' ? pointer.x : obj.left;
+  const py = pointer && typeof pointer.y === 'number' ? pointer.y : obj.top;
+  const span = Math.max(20, (obj.width || 60) * (obj.scaleX || 1));
+
+  let side = forcedSide;
+  if (!side) {
+    const dists = [
+      { side: 'top', d: Math.abs(py) },
+      { side: 'bottom', d: Math.abs(CANVAS_BASE_HEIGHT - py) },
+      { side: 'left', d: Math.abs(px) },
+      { side: 'right', d: Math.abs(CANVAS_BASE_WIDTH - px) }
+    ];
+    dists.sort((a, b) => a.d - b.d);
+    side = dists[0].side;
+  }
+
+  obj.borderSide = side;
+  if (side === 'top' || side === 'bottom') {
+    const halfSpan = Math.min(span, CANVAS_BASE_WIDTH) / 2;
+    const x = Math.max(halfSpan, Math.min(CANVAS_BASE_WIDTH - halfSpan, px));
+    const y = side === 'top' ? 0 : CANVAS_BASE_HEIGHT;
+    obj.set({ left: x, top: y, angle: side === 'top' ? 0 : 180 });
+  } else {
+    const halfSpan = Math.min(span, CANVAS_BASE_HEIGHT) / 2;
+    const y = Math.max(halfSpan, Math.min(CANVAS_BASE_HEIGHT - halfSpan, py));
+    const x = side === 'left' ? 0 : CANVAS_BASE_WIDTH;
+    obj.set({ left: x, top: y, angle: side === 'right' ? 90 : 270 });
+  }
+  obj.setCoords();
+}
+
 function getObjectLayerRank(obj) {
   if (!obj) return 2;
   if (obj.role === 'chair') return 0;
   if (obj.role === 'table') return 1;
+  if (isBorderObject(obj)) return 3;
   return 2;
 }
 
@@ -297,6 +474,8 @@ function updateRulersAndScaleBar() {
   const scaleLabel = document.getElementById('scale-bar-label');
   const stepPx = pixelsPerUnit * canvasZoom;
 
+  const padPx = WALL_PAD * canvasZoom;
+
   if (rulerTop) {
     rulerTop.style.width = `${canvas.getWidth()}px`;
     rulerTop.innerHTML = '';
@@ -304,7 +483,7 @@ function updateRulersAndScaleBar() {
     for (let u = 0; u <= roomWidth; u += tickStep) {
       const tick = document.createElement('span');
       tick.className = 'ruler-tick-x';
-      tick.style.left = `${u * stepPx}px`;
+      tick.style.left = `${padPx + u * stepPx}px`;
       tick.textContent = u;
       rulerTop.appendChild(tick);
     }
@@ -317,7 +496,7 @@ function updateRulersAndScaleBar() {
     for (let u = 0; u <= roomLength; u += tickStep) {
       const tick = document.createElement('span');
       tick.className = 'ruler-tick-y';
-      tick.style.top = `${u * stepPx}px`;
+      tick.style.top = `${padPx + u * stepPx}px`;
       tick.textContent = u;
       rulerLeft.appendChild(tick);
     }
@@ -376,7 +555,13 @@ function recomputeRoomMetrics({ rescaleObjects = true } = {}) {
     });
   }
 
-  canvas.getObjects().forEach((obj) => clampToBounds(obj));
+  canvas.getObjects().forEach((obj) => {
+    if (isBorderObject(obj)) {
+      snapToBorder(obj, null, obj.borderSide || null);
+    } else {
+      clampToBounds(obj);
+    }
+  });
   updateUnitLabels();
   resizeCanvas();
   updatePropertiesPanel();
@@ -397,13 +582,15 @@ function resizeCanvas() {
   const padding = 56;
   const availableWidth = wrapper.clientWidth - padding;
   if (availableWidth <= 0) return;
-  const scale = Math.min(1, availableWidth / CANVAS_BASE_WIDTH);
+  const totalBaseW = CANVAS_BASE_WIDTH + WALL_PAD * 2;
+  const totalBaseH = CANVAS_BASE_HEIGHT + WALL_PAD * 2;
+  const scale = Math.min(1, availableWidth / totalBaseW);
   canvasZoom = scale;
   canvas.setDimensions({
-    width: Math.round(CANVAS_BASE_WIDTH * scale),
-    height: Math.round(CANVAS_BASE_HEIGHT * scale)
+    width: Math.round(totalBaseW * scale),
+    height: Math.round(totalBaseH * scale)
   });
-  canvas.setZoom(scale);
+  canvas.setViewportTransform([scale, 0, 0, scale, WALL_PAD * scale, WALL_PAD * scale]);
   updateGridVisuals();
   updateRulersAndScaleBar();
   canvas.calcOffset();
@@ -422,7 +609,7 @@ window.addEventListener('resize', resizeCanvas);
 const undoStack = [];
 const redoStack = [];
 const MAX_HISTORY = 50;
-const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset', 'boxHeight', 'role', 'tableId', 'seatLimit'];
+const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset', 'boxHeight', 'role', 'tableId', 'seatLimit', 'borderSide', 'doorStyle', 'swing'];
 let isHistoryProcessing = false;
 let isInitializing = true;
 
@@ -461,6 +648,7 @@ function undo() {
   redoStack.push(currentState);
   const prevState = undoStack[undoStack.length - 1];
   canvas.loadFromJSON(prevState, () => {
+    canvas.getObjects().forEach(applyBorderControls);
     enforceLayerOrder();
     resizeCanvas();
     canvas.renderAll();
@@ -477,6 +665,7 @@ function redo() {
   const nextState = redoStack.pop();
   undoStack.push(nextState);
   canvas.loadFromJSON(nextState, () => {
+    canvas.getObjects().forEach(applyBorderControls);
     enforceLayerOrder();
     resizeCanvas();
     canvas.renderAll();
@@ -517,7 +706,7 @@ function bindPaletteDrag(item, getPayload) {
 document.querySelectorAll('.palette-card[data-type]').forEach((item) => {
   const type = item.dataset.type || item.getAttribute('data-type');
   bindPaletteDrag(item, () => {
-    if (type === 'text' || type === 'round-table' || type === 'banquet-table' || type === 'table' || type === 'chair') {
+    if (['text', 'round-table', 'banquet-table', 'table', 'chair', 'entrance', 'window'].includes(type)) {
       return { shapeType: type };
     }
     return { shapeType: type === 'circle' ? 'circle' : 'polygon', sides: 4 };
@@ -539,7 +728,7 @@ dropTarget.addEventListener('drop', async (e) => {
   try {
     payload = JSON.parse(raw);
   } catch {
-    if (raw === 'text' || raw === 'round-table' || raw === 'banquet-table' || raw === 'table' || raw === 'chair') {
+    if (['text', 'round-table', 'banquet-table', 'table', 'chair', 'entrance', 'window'].includes(raw)) {
       payload = { shapeType: raw };
     } else {
       payload = { shapeType: raw === 'circle' ? 'circle' : 'polygon', sides: 4 };
@@ -551,7 +740,11 @@ dropTarget.addEventListener('drop', async (e) => {
 
   if (shape) {
     canvas.add(shape);
-    clampToBounds(shape);
+    if (isBorderObject(shape)) {
+      snapToBorder(shape, pointer);
+    } else {
+      clampToBounds(shape);
+    }
     const snapped = shape.role === 'chair' ? handleChairPlacement(shape) : false;
     enforceLayerOrder();
     if (snapped) {
@@ -618,14 +811,24 @@ function pasteObject(targetX, targetY) {
         if (obj.role === 'table') obj.tableId = generateTableId();
         if (obj.role === 'chair') obj.tableId = null;
         canvas.add(obj);
-        clampToBounds(obj);
+        if (isBorderObject(obj)) {
+          applyBorderControls(obj);
+          snapToBorder(obj);
+        } else {
+          clampToBounds(obj);
+        }
       });
       cloned.setCoords();
     } else {
       if (cloned.role === 'table') cloned.tableId = generateTableId();
       if (cloned.role === 'chair') cloned.tableId = null;
       canvas.add(cloned);
-      clampToBounds(cloned);
+      if (isBorderObject(cloned)) {
+        applyBorderControls(cloned);
+        snapToBorder(cloned);
+      } else {
+        clampToBounds(cloned);
+      }
     }
     enforceLayerOrder();
     canvas.setActiveObject(cloned);
@@ -725,6 +928,10 @@ function syncSelectionTables(target) {
 }
 
 canvas.on('object:moving', (e) => {
+  if (isBorderObject(e.target)) {
+    snapToBorder(e.target, e.pointer);
+    return;
+  }
   if (snapToGrid && e.target) {
     e.target.set({
       left: Math.round(e.target.left / GRID_SIZE) * GRID_SIZE,
@@ -785,6 +992,43 @@ canvas.on('object:scaling', (e) => {
   const { pastX, pastY } = isPointerPastAnchor(target, e.pointer, originX, originY);
   const minSize = 20;
 
+  if (isBorderObject(target)) {
+    const start = target._transformStart || { width: target.width };
+    const side = target.borderSide || 'top';
+    const isHoriz = side === 'top' || side === 'bottom';
+    const wallLen = isHoriz ? CANVAS_BASE_WIDTH : CANVAS_BASE_HEIGHT;
+    const local = e.pointer
+      ? target.toLocalPoint(new fabric.Point(e.pointer.x, e.pointer.y), originX, originY)
+      : null;
+    const rawW = local ? (originX === 'left' ? local.x : -local.x) : (start.width * target.scaleX);
+    let desiredW = pastX ? minSize : Math.max(minSize, Math.min(wallLen, rawW));
+
+    const anchorCoord = isHoriz ? anchor.x : anchor.y;
+    const dirSign = (
+      (side === 'top' && originX === 'left') ||
+      (side === 'bottom' && originX === 'right') ||
+      (side === 'right' && originX === 'left') ||
+      (side === 'left' && originX === 'right')
+    ) ? 1 : -1;
+    const maxTowardEnd = dirSign > 0 ? (wallLen - anchorCoord) : anchorCoord;
+    desiredW = Math.max(minSize, Math.min(desiredW, maxTowardEnd));
+
+    const pts = getRegularPolygonPoints(4, desiredW, target.height);
+    target.set({
+      points: pts,
+      width: desiredW,
+      scaleX: 1,
+      scaleY: 1,
+      flipX: false,
+      flipY: false,
+      pathOffset: { x: 0, y: 0 }
+    });
+    target.setPositionByOrigin(anchor, originX, originY);
+    target.setCoords();
+    updatePropertiesPanel();
+    return;
+  }
+
   if (target.type === 'textbox') {
     const start = target._transformStart || { width: target.width, height: target.height, boxHeight: target.boxHeight || target.height };
     const prev = target._lastValidBox || { width: start.width, boxHeight: start.boxHeight };
@@ -834,14 +1078,19 @@ canvas.on('object:scaling', (e) => {
       target.flipX = false;
       target.scaleX = minSize / target.width;
     }
-    if (target.flipY || pastY || target.height * target.scaleY < minSize) {
+    if (isBorderObject(target)) {
       target.flipY = false;
-      target.scaleY = minSize / target.height;
-    }
-    if (['ml', 'mr', 'mt', 'mb'].includes(e.transform?.corner)) {
-      target.ratioLocked = false;
-      target.lockUniScaling = false;
-      if (propRatioLock) propRatioLock.checked = false;
+      target.scaleY = 1;
+    } else {
+      if (target.flipY || pastY || target.height * target.scaleY < minSize) {
+        target.flipY = false;
+        target.scaleY = minSize / target.height;
+      }
+      if (['ml', 'mr', 'mt', 'mb'].includes(e.transform?.corner)) {
+        target.ratioLocked = false;
+        target.lockUniScaling = false;
+        if (propRatioLock) propRatioLock.checked = false;
+      }
     }
   } else if (target.type === 'ellipse') {
     if (target.flipX || pastX || target.rx * target.scaleX < minSize / 2) {
@@ -961,7 +1210,11 @@ canvas.on('object:modified', (e) => {
     });
     target.initDimensions();
   }
-  clampToBounds(target);
+  if (isBorderObject(target)) {
+    snapToBorder(target, null, target.borderSide || null);
+  } else {
+    clampToBounds(target);
+  }
   if (target.role === 'table') {
     arrangeChairsAroundTable(target);
   } else if (target.role === 'chair') {
@@ -1038,12 +1291,31 @@ function syncDeselectedChairs(deselected) {
   }
 }
 
+function stripBorderObjectsFromGroupSelection() {
+  const active = canvas.getActiveObject();
+  if (!active || active.type !== 'activeSelection') return false;
+  const objs = active.getObjects();
+  if (!objs.some(isBorderObject)) return false;
+
+  const kept = objs.filter((o) => !isBorderObject(o));
+  canvas.discardActiveObject();
+  if (kept.length > 1) {
+    canvas.setActiveObject(new fabric.ActiveSelection(kept, { canvas }));
+  } else if (kept.length === 1) {
+    canvas.setActiveObject(kept[0]);
+  }
+  canvas.requestRenderAll();
+  return true;
+}
+
 canvas.on('selection:created', () => {
+  if (stripBorderObjectsFromGroupSelection()) return;
   updatePropertiesPanel();
   updateContextMenuState();
 });
 canvas.on('selection:updated', (e) => {
   syncDeselectedChairs(e.deselected);
+  if (stripBorderObjectsFromGroupSelection()) return;
   updatePropertiesPanel();
   updateContextMenuState();
 });
@@ -1194,6 +1466,10 @@ const sidesGroup = document.getElementById('prop-sides-group');
 const tableGroup = document.getElementById('prop-table-group');
 const propSeatLimit = document.getElementById('prop-seat-limit');
 const propSeatCount = document.getElementById('prop-seat-count');
+const doorGroup = document.getElementById('prop-door-group');
+const propDoorStyle = document.getElementById('prop-door-style');
+const propDoorSwing = document.getElementById('prop-door-swing');
+const rotationGroup = document.getElementById('prop-rotation-group');
 const propRotation = document.getElementById('prop-rotation');
 const propRatioLock = document.getElementById('prop-ratio-lock');
 const ratioGroup = document.getElementById('prop-ratio-group');
@@ -1313,7 +1589,11 @@ function setShapeDimension(active, isWidth, val) {
     }
   }
   active.setCoords();
-  clampToBounds(active);
+  if (isBorderObject(active)) {
+    snapToBorder(active, null, active.borderSide || null);
+  } else {
+    clampToBounds(active);
+  }
   if (active.role === 'table') {
     arrangeChairsAroundTable(active);
   }
@@ -1336,7 +1616,11 @@ function setPolygonSides(active, val) {
     pathOffset: { x: 0, y: 0 }
   });
   active.setCoords();
-  clampToBounds(active);
+  if (isBorderObject(active)) {
+    snapToBorder(active, null, active.borderSide || null);
+  } else {
+    clampToBounds(active);
+  }
   if (active.role === 'table') {
     arrangeChairsAroundTable(active);
   }
@@ -1619,6 +1903,37 @@ if (propSeatLimit) {
   });
 }
 
+if (propDoorStyle) {
+  propDoorStyle.addEventListener('change', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.role !== 'entrance') return;
+    const style = propDoorStyle.value;
+    active.doorStyle = (style === 'double' || style === 'none') ? style : 'single';
+    if (propDoorSwing) {
+      propDoorSwing.disabled = active.doorStyle === 'none';
+    }
+    if (active.doorStyle === 'double' && active.width < metersToPx(1.2)) {
+      const nextW = metersToPx(1.6);
+      const pts = getRegularPolygonPoints(4, nextW, active.height);
+      active.set({ points: pts, width: nextW, scaleX: 1, scaleY: 1, pathOffset: { x: 0, y: 0 } });
+      snapToBorder(active, null, active.borderSide || null);
+      if (document.activeElement !== propWidth) propWidth.value = formatUnits(pxToUnits(nextW));
+    }
+    canvas.requestRenderAll();
+    saveState();
+  });
+}
+
+if (propDoorSwing) {
+  propDoorSwing.addEventListener('change', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.role !== 'entrance') return;
+    active.swing = propDoorSwing.value === 'out' ? 'out' : 'in';
+    canvas.requestRenderAll();
+    saveState();
+  });
+}
+
 function updatePropertiesPanel() {
   const active = canvas.getActiveObject();
   if (!noSel || !selProp) return;
@@ -1631,18 +1946,21 @@ function updatePropertiesPanel() {
   const isText = active.type === 'textbox';
   const isTable = active.role === 'table';
   const isChair = active.role === 'chair';
+  const isBorder = isBorderObject(active);
   const isPolygon = active.type === 'polygon';
   const isCircle = active.type === 'ellipse';
 
   if (document.activeElement !== propName) {
-    propName.value = active.name || (isText ? 'Text' : (isTable ? 'Table' : (isChair ? 'Chair' : (isPolygon ? 'Polygon' : 'Circle'))));
+    propName.value = active.name || (isText ? 'Text' : (isTable ? 'Table' : (isChair ? 'Chair' : (active.role === 'entrance' ? 'Entrance' : (active.role === 'window' ? 'Window' : (isPolygon ? 'Polygon' : 'Circle'))))));
   }
 
-  if (shapeTypeGroup) shapeTypeGroup.style.display = isText ? 'none' : 'flex';
+  if (shapeTypeGroup) shapeTypeGroup.style.display = (isText || isBorder) ? 'none' : 'flex';
   if (dimensionsGroup) dimensionsGroup.style.display = 'flex';
   if (textGroup) textGroup.style.display = isText ? 'flex' : 'none';
   if (tableGroup) tableGroup.style.display = isTable ? 'flex' : 'none';
-  if (presetGroup) presetGroup.style.display = (isText || isTable || isChair) ? 'none' : 'flex';
+  if (doorGroup) doorGroup.style.display = active.role === 'entrance' ? 'flex' : 'none';
+  if (rotationGroup) rotationGroup.style.display = isBorder ? 'none' : 'flex';
+  if (presetGroup) presetGroup.style.display = (isText || isTable || isChair || isBorder) ? 'none' : 'flex';
 
   const w = (isCircle ? active.rx * 2 : active.width) * active.scaleX;
   const h = (isCircle ? active.ry * 2 : active.height) * active.scaleY;
@@ -1672,8 +1990,8 @@ function updatePropertiesPanel() {
       propShapeType.value = isPolygon ? 'polygon' : 'circle';
     }
 
-    if (sidesGroup) sidesGroup.style.display = isPolygon ? 'flex' : 'none';
-    if (ratioGroup) ratioGroup.style.display = 'flex';
+    if (sidesGroup) sidesGroup.style.display = (isPolygon && !isBorder) ? 'flex' : 'none';
+    if (ratioGroup) ratioGroup.style.display = isBorder ? 'none' : 'flex';
 
     if (isTable) {
       const limit = Number(active.seatLimit) || 6;
@@ -1683,6 +2001,15 @@ function updatePropertiesPanel() {
       if (propSeatCount) {
         const seatedCount = getSeatedChairs(active.tableId).length;
         propSeatCount.textContent = `Seated: ${seatedCount} / ${limit}`;
+      }
+    }
+
+    if (active.role === 'entrance') {
+      const style = (active.doorStyle === 'double' || active.doorStyle === 'none') ? active.doorStyle : 'single';
+      if (propDoorStyle) propDoorStyle.value = style;
+      if (propDoorSwing) {
+        propDoorSwing.value = active.swing === 'out' ? 'out' : 'in';
+        propDoorSwing.disabled = style === 'none';
       }
     }
 
@@ -1838,6 +2165,37 @@ function createShape(x, y, config = {}) {
       tableId: config.tableId || null,
       pathOffset: { x: 0, y: 0 }
     });
+  }
+
+  if (config.shapeType === 'entrance' || config.shapeType === 'window') {
+    const isEntrance = config.shapeType === 'entrance';
+    const width = config.width || metersToPx(isEntrance ? 1.0 : 1.5);
+    const height = config.height || Math.max(10, Math.round(metersToPx(0.2)));
+    const pts = getRegularPolygonPoints(4, width, height);
+    const borderObj = new fabric.Polygon(pts, {
+      left: x,
+      top: y,
+      width,
+      height,
+      angle: 0,
+      fill: config.fill || (isEntrance ? '#ffffff' : '#e0f2fe'),
+      stroke: isEntrance ? '#166534' : '#0284c7',
+      strokeWidth: 1.5,
+      originX: 'center',
+      originY: 'center',
+      objectCaching: false,
+      ratioLocked: false,
+      lockUniScaling: false,
+      name: config.name || (isEntrance ? 'Entrance' : 'Window'),
+      sides: 4,
+      role: config.shapeType,
+      borderSide: config.borderSide || 'top',
+      doorStyle: config.doorStyle || 'single',
+      swing: config.swing || 'in',
+      pathOffset: { x: 0, y: 0 }
+    });
+    applyBorderControls(borderObj);
+    return borderObj;
   }
 
   const shapeType = config.shapeType === 'circle' ? 'circle' : 'polygon';
@@ -2155,6 +2513,7 @@ async function loadFloormap(id) {
       recomputeRoomMetrics({ rescaleObjects: false });
     }
     canvas.loadFromJSON(data.canvas_data, () => {
+      canvas.getObjects().forEach(applyBorderControls);
       enforceLayerOrder();
       resizeCanvas();
       finishCanvasLoad();
