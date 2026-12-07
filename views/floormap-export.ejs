@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VenueFlow - <%= event ? event.name : "Floor Plan Export" %></title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/floormap/export.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+</head>
+<body>
+  <header class="topbar no-print">
+    <a class="brand" href="/"><span class="brand-mark">✳</span> Venueflow</a>
+    <div class="topbar-user">
+      <span class="topbar-user-name"><%= user.display_name %></span>
+      <form method="POST" action="/logout">
+        <button class="button-secondary" type="submit">Log out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="export-page" data-event-id="<%= initialEventId || '' %>" data-floormap-id="<%= initialFloormapId || '' %>" data-share-view="<%= isShareView ? 'true' : 'false' %>">
+    <div class="export-toolbar no-print">
+      <% if (isShareView) { %>
+        <a class="event-back" id="back-to-editor" href="/">← Back to event planner</a>
+      <% } else { %>
+        <a class="event-back" id="back-to-editor" href="/floormap<%= initialEventId ? `?eventId=${initialEventId}` : (initialFloormapId ? `?id=${initialFloormapId}` : '') %>">← Back to floor plan editor</a>
+      <% } %>
+      <div class="export-options">
+        <% if (initialEventId) { %>
+          <span id="share-status" class="share-status"></span>
+          <button type="button" id="btn-share-page" class="toolbar-btn"><%= isShareView ? "Copy Share Link" : "Generate Shareable Page" %></button>
+        <% } %>
+        <button type="button" id="btn-print-pdf" class="toolbar-btn toolbar-btn-primary">Export PDF</button>
+      </div>
+    </div>
+
+    <article class="export-sheet" id="export-sheet">
+      <header class="sheet-header">
+        <div>
+          <p class="sheet-eyebrow"><%= event ? "Event & Floor Plan" : "VenueFlow Floor Plan" %></p>
+          <h1 id="export-title" class="sheet-title"><%= floormap ? floormap.name : "Untitled Floor Plan" %></h1>
+          <% if (event) { %>
+            <p class="sheet-event-subtitle"><strong><%= event.name %></strong><% if (event.owner_name) { %> · Hosted by <%= event.owner_name %><% } %></p>
+          <% } %>
+        </div>
+        <div class="sheet-dimensions">
+          <span id="export-room-meta" class="sheet-meta-pill">18 × 12 m</span>
+          <span id="export-object-count" class="sheet-meta-pill">0 objects</span>
+        </div>
+      </header>
+
+      <% if (event) { %>
+        <section class="sheet-event-details">
+          <div class="sheet-event-grid">
+            <div class="sheet-event-item">
+              <span class="sheet-event-label">Starts</span>
+              <span class="sheet-event-value"><%= event.starts_at ? new Date(event.starts_at).toLocaleString() : "—" %></span>
+            </div>
+            <div class="sheet-event-item">
+              <span class="sheet-event-label">Ends</span>
+              <span class="sheet-event-value"><%= event.ends_at ? new Date(event.ends_at).toLocaleString() : "—" %></span>
+            </div>
+            <div class="sheet-event-item">
+              <span class="sheet-event-label">Location</span>
+              <span class="sheet-event-value"><%= event.location || "—" %></span>
+            </div>
+            <div class="sheet-event-item">
+              <span class="sheet-event-label">Guests</span>
+              <span class="sheet-event-value"><%= event.expected_attendees !== null && event.expected_attendees !== undefined ? event.expected_attendees : "—" %></span>
+            </div>
+            <div class="sheet-event-item">
+              <span class="sheet-event-label">Status</span>
+              <span class="sheet-event-value"><%= event.status ? event.status.charAt(0).toUpperCase() + event.status.slice(1) : "—" %></span>
+            </div>
+          </div>
+          <% if (event.description) { %>
+            <p class="sheet-event-description"><%= event.description %></p>
+          <% } %>
+        </section>
+      <% } %>
+
+      <% if (floormap || !isShareView) { %>
+        <div class="sheet-canvas-frame">
+          <label class="export-toggle sheet-grid-toggle no-print">
+            <input type="checkbox" id="opt-show-grid" checked>
+            <span>Show grid</span>
+          </label>
+          <canvas id="export-canvas" width="900" height="600"></canvas>
+        </div>
+
+        <section id="export-objects-section" class="sheet-objects-section" hidden>
+          <h2 class="sheet-section-title">Objects on Floor Plan</h2>
+          <ul id="export-objects-list" class="sheet-objects-list"></ul>
+        </section>
+      <% } else { %>
+        <p class="sheet-empty-fp">No floor plan is linked to this event yet.</p>
+      <% } %>
+
+      <% if (event && event.location) { %>
+        <section id="export-map-section" class="sheet-map-section">
+          <h2 class="sheet-section-title">Location Map</h2>
+          <div class="sheet-map-frame">
+            <img
+              id="export-location-map"
+              src="/api/places/map?size=large&location=<%= encodeURIComponent(event.location) %>"
+              alt="Map of <%= event.location %>"
+            />
+          </div>
+        </section>
+      <% } %>
+    </article>
+  </main>
+
+  <% if (floormap) { %>
+    <script type="application/json" id="export-floormap-data"><%- JSON.stringify({ name: floormap.name, canvas_data: floormap.canvas_data }).replace(/</g, "\\u003c") %></script>
+  <% } %>
+  <script src="/floormap/export.js"></script>
+</body>
+</html>
