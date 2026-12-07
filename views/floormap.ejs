@@ -165,21 +165,13 @@
                   <dd><%= event.expected_attendees %></dd>
                 </div>
               <% } %>
-            </dl>
-            <div class="event-budget-section" id="event-budget-section" data-event-budget="<%= event.budget !== null && event.budget !== undefined ? Number(event.budget) : '' %>">
-              <div class="event-budget-header">
-                <span>Objects budget</span>
-                <strong id="event-budget-summary">$0.00</strong>
-              </div>
               <% if (event.budget !== null && event.budget !== undefined) { %>
-                <div class="budget-progress">
-                  <div id="event-budget-bar" class="budget-progress-bar"></div>
+                <div class="event-summary-row">
+                  <dt>Budget</dt>
+                  <dd><%= new Intl.NumberFormat("en-US", { style: "currency", currency: event.currency || "USD" }).format(Number(event.budget)) %></dd>
                 </div>
-                <p id="event-budget-remaining" class="event-budget-remaining"></p>
-              <% } else { %>
-                <p class="event-budget-remaining">No event budget set.</p>
               <% } %>
-            </div>
+            </dl>
           </aside>
         <% } %>
 
@@ -243,14 +235,6 @@
             <div class="input-with-unit">
               <input id="prop-rotation" type="number" min="0" max="360" step="1" value="0" class="dimension-input">
             </div>
-          </div>
-
-          <div class="property-group">
-            <label class="property-label" for="prop-cost">Cost (USD)</label>
-            <div class="input-with-unit">
-              <input id="prop-cost" type="number" min="0" step="0.01" value="0" class="dimension-input">
-            </div>
-            <p class="budget-total-row">Floor plan objects total: <strong id="objects-total-cost">$0.00</strong></p>
           </div>
 
           <div class="property-group">

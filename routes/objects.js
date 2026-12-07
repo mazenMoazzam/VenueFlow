@@ -55,10 +55,6 @@ router.post("/", async (req, res, next) => {
     errors.push("Floormap ID must be a positive whole number");
   }
 
-  if (!isMissing(input.cost) && !isNonNegativeNumber(input.cost)) {
-    errors.push("Cost must be zero or more");
-  }
-
   if (!isMissing(input.rotation) && !Number.isFinite(Number(input.rotation))) {
     errors.push("Rotation must be a valid number");
   }
@@ -83,7 +79,6 @@ router.post("/", async (req, res, next) => {
       height: input.height,
       sides: input.sides,
       ratioLocked: input.ratio_locked !== false,
-      cost: isMissing(input.cost) ? 0 : input.cost,
       rotation: isMissing(input.rotation) ? 0 : input.rotation
     });
 
