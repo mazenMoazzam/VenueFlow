@@ -212,6 +212,7 @@ body {
 .event-guests-preview .event-guests-summary { margin: 0; }
 .event-guests-form-note { flex-basis: 100%; margin: 0; color: var(--color-muted); font-size: 12px; font-weight: 400; }
 .event-guests-message { margin: 0 0 10px; color: #9b2c2c; font-size: 13px; }
+.event-guests-message.is-success { color: #24543a; }
 .event-guests-list { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
 .event-guest { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 6px; }
 .event-guest-name { font-weight: 500; }

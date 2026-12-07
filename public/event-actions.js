@@ -525,6 +525,7 @@ if (detailsDialog) {
     const button = guestsForm.querySelector('button[type="submit"]');
     button.disabled = true;
     guestsMessage.hidden = true;
+    guestsMessage.classList.remove("is-success");
 
     try {
       const response = await fetch(`/api/events/${encodeURIComponent(selectedEvent.id)}/invitations`, {
@@ -544,6 +545,11 @@ if (detailsDialog) {
 
       guestsForm.reset();
       await loadGuests(selectedEvent.id);
+      guestsMessage.classList.toggle("is-success", Boolean(body.emailSent));
+      guestsMessage.textContent = body.emailSent
+        ? `Invitation email sent to ${body.email}.`
+        : (body.emailError || "Guest added. Copy their RSVP link to share it.");
+      guestsMessage.hidden = false;
     } catch {
       guestsMessage.textContent = "Unable to invite this guest. Please try again.";
       guestsMessage.hidden = false;
