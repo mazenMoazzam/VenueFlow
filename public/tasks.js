@@ -49,7 +49,7 @@ function makeEventSelect(events, name = "event_id") {
 }
 
 function makeTaskForm(events) {
-  const form = createElement("form", "task-form");
+  const form = createElement("form", "panel event-form task-create-form");
   form.noValidate = true;
   const errors = createElement("ul", "form-errors");
   errors.setAttribute("role", "alert");
@@ -68,10 +68,14 @@ function makeTaskForm(events) {
   const assignee = createElement("select");
   assignee.name = "assigned_to_user_id";
 
-  const submit = createElement("button", "button button-primary", "Add task");
+  const actions = createElement("div", "form-actions");
+  const cancel = createElement("button", "button button-secondary", "Cancel");
+  cancel.type = "button";
+  const submit = createElement("button", "button button-primary", "Create task");
   submit.type = "submit";
-  form.append(errors, createField("Task", title), createField("Event", event), createField("Assign to", assignee), createField("Due date", due), submit);
-  return { form, errors, title, event, due, assignee, submit };
+  actions.append(cancel, submit);
+  form.append(errors, createField("Task", title), createField("Event", event), createField("Assign to", assignee), createField("Due date (optional)", due), actions);
+  return { form, errors, title, event, due, assignee, submit, cancel };
 }
 
 function makeMembersForm(events) {
@@ -151,13 +155,14 @@ export async function createTaskPanel(container) {
   if (!container) return;
   const currentUserId = Number(container.dataset.currentUserId);
   const listArea = container.querySelector("#task-list-area");
-  const formHost = container.querySelector("#task-form-host");
+  const formHost = document.getElementById("task-form-host");
+  const createDialog = document.getElementById("task-create-dialog");
   const membersHost = container.querySelector("#task-members-host");
   const allTab = container.querySelector("#all-tasks-tab");
   const assignedTab = container.querySelector("#assigned-tasks-tab");
   const teammatesTab = container.querySelector("#event-teammates-tab");
   const openCount = container.querySelector("#task-open-count");
-  const taskToggle = container.querySelector("#toggle-task-form");
+  const createTaskButton = container.querySelector("#open-task-create");
   const memberResultDialog = document.getElementById("task-member-result-dialog");
   const memberResultName = document.getElementById("task-member-result-name");
   const memberResultEvent = document.getElementById("task-member-result-event");
@@ -437,6 +442,13 @@ export async function createTaskPanel(container) {
   if (events.length > 0) {
     taskForm = makeTaskForm(events);
     formHost.append(taskForm.form);
+    const closeCreateTask = () => createDialog.close();
+    taskForm.cancel.addEventListener("click", closeCreateTask);
+    document.getElementById("close-task-create").addEventListener("click", closeCreateTask);
+    createDialog.addEventListener("click", (event) => {
+      if (event.target === createDialog) closeCreateTask();
+    });
+    createDialog.addEventListener("close", () => createTaskButton.focus());
     taskForm.event.addEventListener("change", () => loadAssignees().catch(() => {
       taskForm.assignee.replaceChildren();
       taskForm.submit.disabled = false;
@@ -457,7 +469,12 @@ export async function createTaskPanel(container) {
         });
         taskForm.title.value = "";
         taskForm.due.value = "";
-        await refreshTasks();
+        closeCreateTask();
+        try {
+          await refreshTasks();
+        } catch {
+          window.location.reload();
+        }
       } catch (error) {
         showErrors(taskForm.errors, error.message.split("\n"));
       } finally {
@@ -506,21 +523,18 @@ export async function createTaskPanel(container) {
     });
   } else {
     listArea.classList.add("has-no-events");
-    taskToggle.hidden = true;
+    createTaskButton.hidden = true;
     teammatesTab.hidden = true;
   }
 
   allTab.addEventListener("click", () => activateTab("all"));
   assignedTab.addEventListener("click", () => activateTab("assigned"));
   teammatesTab.addEventListener("click", () => activateTab("teammates"));
-  taskToggle.addEventListener("click", () => {
-    const expanded = taskToggle.getAttribute("aria-expanded") === "true";
-    const nextExpanded = !expanded;
-    taskToggle.setAttribute("aria-expanded", String(nextExpanded));
-    taskToggle.setAttribute("aria-label", nextExpanded ? "Close add task form" : "Add task");
-    taskToggle.textContent = nextExpanded ? "−" : "+";
-    formHost.hidden = expanded;
-    if (!expanded) taskForm?.title.focus();
+  createTaskButton.addEventListener("click", () => {
+    if (!taskForm) return;
+    clearErrors(taskForm.errors);
+    createDialog.showModal();
+    taskForm.title.focus();
   });
   if (events.length === 0 && tasks.length === 0) {
     listArea.replaceChildren(createElement("p", "panel-empty task-empty", "Create an event to start adding tasks."));

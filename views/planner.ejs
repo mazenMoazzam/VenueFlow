@@ -89,14 +89,13 @@
               <h2 class="panel-title">Tasks</h2>
               <span class="task-count" id="task-open-count"><%= openTaskCount %> open</span>
             </div>
-            <button class="task-add-toggle" id="toggle-task-form" type="button" aria-label="Add task" aria-expanded="false">+</button>
+            <button class="task-add-toggle" id="open-task-create" type="button" aria-label="Create task" aria-haspopup="dialog" aria-controls="task-create-dialog">+</button>
           </div>
           <div class="task-tabs" role="tablist" aria-label="Task views">
             <button class="task-tab is-active" id="all-tasks-tab" type="button" role="tab" aria-controls="task-list-area" aria-selected="true">All tasks</button>
             <button class="task-tab" id="assigned-tasks-tab" type="button" role="tab" aria-controls="task-list-area" aria-selected="false">Assigned to me</button>
             <button class="task-tab" id="event-teammates-tab" type="button" role="tab" aria-controls="task-members-host" aria-selected="false">Teammates</button>
           </div>
-          <div id="task-form-host" hidden></div>
           <div id="task-members-host" role="tabpanel" aria-labelledby="event-teammates-tab" hidden></div>
           <div class="task-list-area" id="task-list-area" role="tabpanel" aria-labelledby="all-tasks-tab" aria-live="polite">
           <% if (tasks.length > 0) { %>
@@ -125,6 +124,14 @@
         </aside>
       </div>
     </main>
+
+    <dialog class="event-dialog task-create-dialog" id="task-create-dialog" aria-labelledby="task-create-title">
+      <div class="event-dialog-header">
+        <h2 id="task-create-title">Create task</h2>
+        <button class="dialog-close" id="close-task-create" type="button" aria-label="Close dialog">×</button>
+      </div>
+      <div id="task-form-host"></div>
+    </dialog>
 
     <dialog class="event-dialog task-edit-dialog" id="task-edit-dialog" aria-labelledby="task-edit-title">
       <div class="event-dialog-header">
