@@ -277,7 +277,7 @@ async function listEventInvitations(eventId, userId) {
 
   const result = await pool.query(
     `
-      SELECT id, email, name, status, responded_at, created_at
+      SELECT id, email, name, status, token, responded_at, created_at
       FROM event_invitations
       WHERE event_id = $1
       ORDER BY created_at, id
@@ -298,6 +298,7 @@ async function findInvitationByToken(token) {
              events.id AS event_id,
              events.name AS event_name,
              events.starts_at,
+             events.ends_at,
              events.location
       FROM event_invitations
       JOIN events ON events.id = event_invitations.event_id

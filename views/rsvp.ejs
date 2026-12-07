@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title><%= invitation ? invitation.event_name : "Invitation" %> · VenueFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark">✳</span> Venueflow</a>
+    </header>
+
+    <main class="auth-page">
+      <section class="auth-card rsvp-card">
+        <% if (!invitation) { %>
+          <h1 class="auth-title">Invitation not found</h1>
+          <p class="rsvp-note">This RSVP link is invalid or the invitation is no longer available.</p>
+        <% } else { %>
+          <p class="rsvp-kicker">You're invited</p>
+          <h1 class="rsvp-event"><%= invitation.event_name %></h1>
+          <dl class="rsvp-details">
+            <div>
+              <dt>When</dt>
+              <dd><%= whenLabel %></dd>
+            </div>
+            <div>
+              <dt>Where</dt>
+              <dd><%= invitation.location || "Location to be announced" %></dd>
+            </div>
+            <div>
+              <dt>Guest</dt>
+              <dd><%= invitation.name || invitation.email %></dd>
+            </div>
+          </dl>
+          <% if (saved) { %>
+            <p class="rsvp-saved" role="status">Your response was saved.</p>
+          <% } %>
+          <% if (error) { %>
+            <p class="form-error" role="alert"><%= error %></p>
+          <% } %>
+          <p class="rsvp-status"><%= statusText %></p>
+          <form class="rsvp-actions" method="POST" action="/rsvp/<%= token %>">
+            <button class="button-primary" type="submit" name="status" value="accepted">I'm coming</button>
+            <button class="button-secondary" type="submit" name="status" value="declined">I can't make it</button>
+          </form>
+          <p class="rsvp-note">You can change your response with this same link.</p>
+        <% } %>
+      </section>
+    </main>
+  </body>
+</html>

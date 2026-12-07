@@ -21,6 +21,7 @@ const {
   isPositiveInteger,
   isNonNegativeNumber
 } = require("./validation");
+const { sendInvitationEmail } = require("../mail");
 
 const router = express.Router();
 const EVENT_STATUSES = new Set(["planning", "completed", "cancelled"]);
@@ -133,7 +134,23 @@ router.post("/:id/invitations", async (req, res, next) => {
       return res.status(409).json({ errors: ["That email is already invited to this event"] });
     }
 
-    res.status(201).json(invitation);
+    const event = await findAccessibleEvent(req.params.id, req.user.id);
+    const baseUrl = (process.env.APP_BASE_URL || `${req.protocol}://${req.get("host")}`).replace(/\/$/, "");
+    const emailResult = event
+      ? await sendInvitationEmail({
+        to: invitation.email,
+        guestName: invitation.name,
+        inviterName: req.user.display_name,
+        event,
+        rsvpUrl: `${baseUrl}/rsvp/${invitation.token}`
+      })
+      : { sent: false, message: "Guest added. Copy their RSVP link to share it." };
+
+    res.status(201).json({
+      ...invitation,
+      emailSent: emailResult.sent,
+      emailError: emailResult.sent ? null : emailResult.message
+    });
   } catch (error) {
     next(error);
   }

@@ -12,6 +12,7 @@ const budgetRouter = require("./routes/budget");
 const notesRouter = require("./routes/notes");
 const eventPagesRouter = require("./routes/eventPages");
 const authRouter = require("./routes/auth");
+const rsvpRouter = require("./routes/rsvp");
 const { requireAuth } = require("./middleware/auth");
 const { pool, initializeDatabase, listEventsForUser, listTasksForUser, findEventForUser } = require("./db");
 const { isPositiveInteger } = require("./routes/validation");
@@ -64,6 +65,7 @@ app.use("/api/budget", requireAuth, budgetRouter);
 app.use("/api/notes", requireAuth, notesRouter);
 app.use("/", authRouter);
 app.use("/events", requireAuth, eventPagesRouter);
+app.use("/rsvp", rsvpRouter);
 
 app.get("/", requireAuth, async (req, res, next) => {
   try {

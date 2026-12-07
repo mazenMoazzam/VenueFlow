@@ -107,7 +107,7 @@
                 <% const assigneeName = Number(task.assignee_id) === Number(user.id) ? "You" : (task.assignee_name || "Unassigned"); %>
                 <% const assigneeInitials = assigneeName === "You" ? "You" : assigneeName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase(); %>
                 <li class="task-item<%= task.completed_at ? " is-complete" : "" %>" data-task-id="<%= task.id %>">
-                  <input class="task-checkbox" type="checkbox" <%= task.completed_at ? "checked" : "" %> aria-label="<%= task.completed_at ? "Reopen" : "Complete" %> <%= task.title %>" />
+                  <input class="task-checkbox" type="checkbox" <%= task.completed_at ? "checked" : "" %> aria-label="<%= task.completed_at ? 'Reopen' : 'Complete' %> <%= task.title %>" />
                   <button class="task-item-content task-open-edit" type="button" aria-label="Edit task <%= task.title %>" aria-haspopup="dialog">
                     <span class="task-title"><%= task.title %></span>
                     <span class="task-item-meta">
@@ -251,6 +251,13 @@
           </button>
         </div>
         <p class="event-details-shared" id="event-details-shared" hidden></p>
+        <section class="event-guests-preview">
+          <div class="event-guests-preview-heading">
+            <button class="event-guests-open" id="open-event-guests" type="button">Attendees</button>
+            <button class="button button-secondary" id="open-rsvp-card" type="button">Invite</button>
+          </div>
+          <p class="event-guests-summary" id="event-guests-summary">No guests invited yet.</p>
+        </section>
         <div class="event-details-actions">
           <button class="button button-danger" id="delete-event" type="button">Delete event</button>
           <span class="event-details-action-spacer"></span>
@@ -270,6 +277,24 @@
           <button class="button button-danger" id="confirm-delete-event" type="button">Delete event</button>
         </div>
       </section>
+    </dialog>
+
+    <dialog class="event-details-dialog" id="event-guests-dialog" aria-labelledby="event-guests-dialog-title">
+      <div class="event-dialog-header">
+        <h2 id="event-guests-dialog-title">Attendees</h2>
+        <button class="dialog-close" id="close-event-guests" type="button" aria-label="Close attendees">×</button>
+      </div>
+      <div class="event-details-content">
+        <p class="event-guests-message" id="event-guests-message" role="status" hidden></p>
+        <ul class="event-guests-list" id="event-guests-list"></ul>
+        <p class="event-guests-empty" id="event-guests-empty" hidden>No guests invited yet.</p>
+        <form class="event-guests-form" id="event-guests-form">
+          <label>Name <input name="name" autocomplete="name" /></label>
+          <label>Email <input name="email" type="email" required autocomplete="email" /></label>
+          <button class="button button-secondary" type="submit">Invite</button>
+          <p class="event-guests-form-note">Add a guest, then copy their RSVP link and send it to them.</p>
+        </form>
+      </div>
     </dialog>
 
     <dialog class="event-details-dialog event-map-dialog" id="event-map-dialog" aria-labelledby="event-map-title">
