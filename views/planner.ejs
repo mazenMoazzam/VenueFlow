@@ -30,8 +30,11 @@
       <div class="planner-layout">
         <aside class="panel" id="events-panel">
           <div class="events-heading">
-            <h2 class="panel-title">Events</h2>
-            <span class="event-count"><%= events.length %></span>
+            <div class="events-title-group">
+              <h2 class="panel-title">Events</h2>
+              <span class="event-count"><%= events.length %></span>
+            </div>
+            <button class="panel-add-button" id="open-create-event" type="button" aria-label="Create event" aria-haspopup="dialog" aria-controls="create-event-dialog">+</button>
           </div>
           <% if (events.length === 0) { %>
             <p class="panel-empty events-empty">No events yet.</p>
@@ -77,7 +80,6 @@
             </div>
             <p class="event-filter-empty" id="event-filter-empty" hidden>No events match this filter.</p>
           <% } %>
-          <button class="new-event-link" id="open-create-event" type="button">+ New event</button>
         </aside>
 
         <section class="panel" id="calendar-panel"></section>
@@ -89,7 +91,7 @@
               <h2 class="panel-title">Tasks</h2>
               <span class="task-count" id="task-open-count"><%= openTaskCount %> open</span>
             </div>
-            <button class="task-add-toggle" id="open-task-create" type="button" aria-label="Create task" aria-haspopup="dialog" aria-controls="task-create-dialog">+</button>
+            <button class="panel-add-button" id="open-task-create" type="button" aria-label="Create task" aria-haspopup="dialog" aria-controls="task-create-dialog">+</button>
           </div>
           <div class="task-tabs" role="tablist" aria-label="Task views">
             <button class="task-tab is-active" id="all-tasks-tab" type="button" role="tab" aria-controls="task-list-area" aria-selected="true">All tasks</button>

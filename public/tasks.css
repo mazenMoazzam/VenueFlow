@@ -9,9 +9,7 @@
 .tasks-title-group { gap: 8px; min-width: 0; }
 .tasks-title-group .panel-title { margin: 0; }
 .task-count { padding: 3px 7px; border-radius: 6px; color: var(--color-muted); background: #eeede7; font-size: 11px; white-space: nowrap; }
-.task-add-toggle { display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 6px; color: var(--color-accent); background: transparent; font: inherit; font-size: 24px; cursor: pointer; }
-.task-add-toggle:hover { background: #f2f4ef; }
-.task-add-toggle:focus-visible, .task-tab:focus-visible, .task-member-remove:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.task-tab:focus-visible, .task-member-remove:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
 .task-tabs { display: flex; gap: 16px; overflow-x: auto; padding: 0 16px; border-bottom: 1px solid var(--color-border); }
 .task-tab { position: relative; flex: 0 0 auto; padding: 10px 0 9px; border: 0; color: var(--color-muted); background: transparent; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
