@@ -107,7 +107,7 @@
                 <% const assigneeName = Number(task.assignee_id) === Number(user.id) ? "You" : (task.assignee_name || "Unassigned"); %>
                 <% const assigneeInitials = assigneeName === "You" ? "You" : assigneeName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase(); %>
                 <li class="task-item<%= task.completed_at ? " is-complete" : "" %>" data-task-id="<%= task.id %>">
-                  <input class="task-checkbox" type="checkbox" <%= task.completed_at ? "checked" : "" %> aria-label="<%= task.completed_at ? "Reopen" : "Complete" %> <%= task.title %>" />
+                  <input class="task-checkbox" type="checkbox" <%= task.completed_at ? "checked" : "" %> aria-label="<%= task.completed_at ? 'Reopen' : 'Complete' %> <%= task.title %>" />
                   <button class="task-item-content task-open-edit" type="button" aria-label="Edit task <%= task.title %>" aria-haspopup="dialog">
                     <span class="task-title"><%= task.title %></span>
                     <span class="task-item-meta">
@@ -251,6 +251,18 @@
           </button>
         </div>
         <p class="event-details-shared" id="event-details-shared" hidden></p>
+        <section class="event-guests" aria-labelledby="event-guests-title">
+          <h3 id="event-guests-title">Attendees</h3>
+          <p class="event-guests-summary" id="event-guests-summary"></p>
+          <ul class="event-guests-list" id="event-guests-list"></ul>
+          <p class="event-guests-empty" id="event-guests-empty" hidden>No guests invited yet.</p>
+          <p class="event-guests-message" id="event-guests-message" role="status" hidden></p>
+          <form class="event-guests-form" id="event-guests-form">
+            <label>Name <input name="name" autocomplete="name" /></label>
+            <label>Email <input name="email" type="email" required autocomplete="email" /></label>
+            <button class="button button-secondary" type="submit">Invite</button>
+          </form>
+        </section>
         <div class="event-details-actions">
           <button class="button button-danger" id="delete-event" type="button">Delete event</button>
           <span class="event-details-action-spacer"></span>
