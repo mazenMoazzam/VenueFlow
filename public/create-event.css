@@ -19,14 +19,6 @@
   gap: 16px;
 }
 
-.new-event-link {
-  padding: 0;
-  background: none;
-  border: 0;
-  font: inherit;
-  cursor: pointer;
-}
-
 .event-dialog {
   width: min(720px, calc(100vw - 32px));
   max-height: min(90vh, 900px);
