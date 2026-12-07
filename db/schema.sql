@@ -183,3 +183,28 @@ CREATE TABLE IF NOT EXISTS budget_items (
 );
 
 CREATE INDEX IF NOT EXISTS budget_items_scenario_id_idx ON budget_items(scenario_id);
+
+-- Per-person items scale with attendance; each scenario keeps its own attendance range.
+ALTER TABLE budget_items
+  ADD COLUMN IF NOT EXISTS per_person BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE budget_scenarios
+  ADD COLUMN IF NOT EXISTS worst_attendance INTEGER CHECK (worst_attendance IS NULL OR worst_attendance >= 0);
+ALTER TABLE budget_scenarios
+  ADD COLUMN IF NOT EXISTS expected_attendance INTEGER CHECK (expected_attendance IS NULL OR expected_attendance >= 0);
+ALTER TABLE budget_scenarios
+  ADD COLUMN IF NOT EXISTS best_attendance INTEGER CHECK (best_attendance IS NULL OR best_attendance >= 0);
+
+CREATE TABLE IF NOT EXISTS event_notes (
+  id BIGSERIAL PRIMARY KEY,
+  event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  category TEXT NOT NULL DEFAULT 'general'
+    CHECK (category IN ('decision', 'staff', 'food', 'venue', 'vendor', 'general')),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  created_by_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  updated_by_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS event_notes_event_id_idx ON event_notes(event_id);
