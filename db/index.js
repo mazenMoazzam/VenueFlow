@@ -585,9 +585,21 @@ async function listFloormapsForUser(userId, { isTemplate } = {}) {
 async function findFloormapForUser(floormapId, userId) {
   const result = await pool.query(
     `
-      SELECT *
+      SELECT floormaps.*
       FROM floormaps
-      WHERE id = $1 AND owner_user_id = $2
+      WHERE floormaps.id = $1
+        AND (
+          floormaps.owner_user_id = $2
+          OR EXISTS (
+            SELECT 1
+            FROM events
+            LEFT JOIN event_members
+              ON event_members.event_id = events.id
+             AND event_members.user_id = $2
+            WHERE events.floorplan_id = floormaps.id
+              AND (events.owner_user_id = $2 OR event_members.user_id IS NOT NULL)
+          )
+        )
     `,
     [floormapId, userId]
   );
