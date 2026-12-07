@@ -135,6 +135,45 @@ function applyBorderControls(obj) {
     return;
   }
 
+  if (obj.role === 'chair') {
+    obj._render = function (ctx) {
+      const w = this.width || 20;
+      const h = this.height || 20;
+      const r = Math.min(3, w * 0.15, h * 0.15);
+      const sx = -w / 2;
+      const sy = -h / 2 + 2;
+      const sw = w;
+      const sh = Math.max(4, h - 2);
+      ctx.save();
+      ctx.fillStyle = this.fill || '#e2e8f0';
+      ctx.strokeStyle = this.stroke || '#24222d';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx + r, sy);
+      ctx.lineTo(sx + sw - r, sy);
+      ctx.quadraticCurveTo(sx + sw, sy, sx + sw, sy + r);
+      ctx.lineTo(sx + sw, sy + sh - r);
+      ctx.quadraticCurveTo(sx + sw, sy + sh, sx + sw - r, sy + sh);
+      ctx.lineTo(sx + r, sy + sh);
+      ctx.quadraticCurveTo(sx, sy + sh, sx, sy + sh - r);
+      ctx.lineTo(sx, sy + r);
+      ctx.quadraticCurveTo(sx, sy, sx + r, sy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Backrest bar along local top (-y)
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + 2, -h / 2 + 1);
+      ctx.lineTo(w / 2 - 2, -h / 2 + 1);
+      ctx.stroke();
+      ctx.restore();
+    };
+    return;
+  }
+
   if (obj.role === 'person') {
     obj._render = function (ctx) {
       const w = this.width || 24;
@@ -442,19 +481,19 @@ function arrangeChairsAroundTable(table, { skipSet = null } = {}) {
     if (p.side === 'top') {
       lx = frac * w;
       ly = -(h / 2 + tuckOffset);
-      localAngle = 180;
+      localAngle = 0;
     } else if (p.side === 'bottom') {
       lx = frac * w;
       ly = h / 2 + tuckOffset;
-      localAngle = 0;
+      localAngle = 180;
     } else if (p.side === 'left') {
       lx = -(w / 2 + tuckOffset);
       ly = frac * h;
-      localAngle = 90;
+      localAngle = 270;
     } else {
       lx = w / 2 + tuckOffset;
       ly = frac * h;
-      localAngle = 270;
+      localAngle = 90;
     }
     placeChairRelativeToTable(chair, table, lx, ly, localAngle, pose);
   });
@@ -2431,7 +2470,7 @@ function createShape(x, y, config = {}) {
     const width = config.width || size;
     const height = config.height || size;
     const pts = getRegularPolygonPoints(4, width, height);
-    return new fabric.Polygon(pts, {
+    const chairObj = new fabric.Polygon(pts, {
       left: x,
       top: y,
       width,
@@ -2451,6 +2490,8 @@ function createShape(x, y, config = {}) {
       tableId: config.tableId || null,
       pathOffset: { x: 0, y: 0 }
     });
+    applyBorderControls(chairObj);
+    return chairObj;
   }
 
   if (config.shapeType === 'person') {
