@@ -364,7 +364,26 @@ if (detailsDialog) {
       meta.className = "event-guest-meta";
       const status = guestStatusLabels[invitation.status] || invitation.status;
       meta.textContent = invitation.name ? `${invitation.email} · ${status}` : status;
-      item.append(name, meta);
+      const actions = document.createElement("span");
+      actions.className = "event-guest-actions";
+      const copyButton = document.createElement("button");
+      copyButton.type = "button";
+      copyButton.className = "event-guest-copy";
+      copyButton.textContent = "Copy RSVP link";
+      copyButton.addEventListener("click", async () => {
+        const link = `${window.location.origin}/rsvp/${invitation.token}`;
+        try {
+          await navigator.clipboard.writeText(link);
+          copyButton.textContent = "Copied";
+        } catch {
+          window.prompt("Copy this RSVP link:", link);
+        }
+        window.setTimeout(() => {
+          copyButton.textContent = "Copy RSVP link";
+        }, 1600);
+      });
+      actions.append(meta, copyButton);
+      item.append(name, actions);
       return item;
     }));
   }
