@@ -54,6 +54,15 @@
               </div>
               <span class="card-name">Object</span>
             </div>
+            <div class="palette-card" draggable="true" data-type="text">
+              <div class="card-preview">
+                <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="3" y="5" width="22" height="18" rx="2" fill="#ffffff" stroke="#24222d" stroke-width="1.5" stroke-dasharray="3 2"/>
+                  <path d="M9 10H19M14 10V19" stroke="#24222d" stroke-width="1.75" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <span class="card-name">Text</span>
+            </div>
           </div>
 
           <div class="sidebar-divider"></div>
@@ -189,7 +198,7 @@
             </div>
           </div>
 
-          <div class="property-group">
+          <div id="prop-shape-type-group" class="property-group">
             <label class="property-label" for="prop-shape-type">Shape type</label>
             <select id="prop-shape-type" class="property-select">
               <option value="polygon">Polygon</option>
@@ -197,7 +206,39 @@
             </select>
           </div>
 
-          <div class="property-group">
+          <div id="prop-text-group" class="property-group" style="display: none;">
+            <label class="property-label" for="prop-text">Text</label>
+            <textarea id="prop-text" class="text-prop-textarea" rows="3" placeholder="Enter annotation text"></textarea>
+            <div class="dimensions-grid">
+              <div class="dimension-field">
+                <span class="field-label">Font size</span>
+                <div class="input-with-unit">
+                  <input id="prop-font-size" type="number" min="8" max="120" step="1" value="16" class="dimension-input">
+                  <span class="unit-suffix">px</span>
+                </div>
+              </div>
+              <div class="dimension-field">
+                <span class="field-label">Align</span>
+                <select id="prop-text-align" class="property-select">
+                  <option value="left">Left</option>
+                  <option value="center">Center</option>
+                  <option value="right">Right</option>
+                </select>
+              </div>
+            </div>
+            <div class="text-style-row">
+              <label class="ratio-lock-label" for="prop-text-color">
+                <input id="prop-text-color" type="color" value="#24222d" class="color-input">
+                <span>Text color</span>
+              </label>
+              <label class="ratio-lock-label">
+                <input id="prop-text-bg" type="checkbox" checked>
+                <span>White box</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="prop-dimensions-group" class="property-group">
             <label class="property-label">Dimensions</label>
             <div class="dimensions-grid">
               <div class="dimension-field">
@@ -237,7 +278,7 @@
             </div>
           </div>
 
-          <div class="property-group">
+          <div id="prop-preset-group" class="property-group">
             <button type="button" id="btn-save-preset" class="toolbar-btn save-preset-btn">Save as Preset</button>
             <span id="preset-status" class="preset-status"></span>
           </div>

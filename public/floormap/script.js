@@ -2,6 +2,18 @@ fabric.Object.prototype.objectCaching = false;
 fabric.Object.prototype.strokeUniform = true;
 fabric.Object.prototype.lockScalingFlip = true;
 
+const origTextboxInitDimensions = fabric.Textbox.prototype.initDimensions;
+fabric.Textbox.prototype.initDimensions = function () {
+  origTextboxInitDimensions.call(this);
+  if (this.boxHeight && this.height < this.boxHeight) {
+    this.height = this.boxHeight;
+  }
+  if (!this._boxControlsReady) {
+    this.setControlsVisibility({ mt: true, mb: true });
+    this._boxControlsReady = true;
+  }
+};
+
 fabric.Object.prototype.transparentCorners = false;
 fabric.Object.prototype.borderColor = '#2f5d46';
 fabric.Object.prototype.cornerColor = '#ffffff';
@@ -26,6 +38,9 @@ const canvas = new fabric.Canvas('c', {
   height: CANVAS_BASE_HEIGHT
 });
 fabric.Object.prototype.controls.mtr = createRotationControl();
+if (fabric.Textbox?.prototype?.controls) {
+  fabric.Textbox.prototype.controls.mtr = createRotationControl();
+}
 
 let canvasZoom = 1;
 let showGrid = true;
@@ -123,6 +138,15 @@ function recomputeRoomMetrics({ rescaleObjects = true } = {}) {
           scaleX: 1,
           scaleY: 1
         });
+      } else if (obj.type === 'textbox') {
+        obj.set({
+          width: Math.max(40, obj.width * obj.scaleX * factor),
+          boxHeight: obj.boxHeight ? Math.max(24, obj.boxHeight * obj.scaleY * factor) : undefined,
+          fontSize: Math.max(8, Math.round((obj.fontSize || 16) * obj.scaleY * factor)),
+          scaleX: 1,
+          scaleY: 1
+        });
+        obj.initDimensions();
       }
       obj.setCoords();
     });
@@ -174,7 +198,7 @@ window.addEventListener('resize', resizeCanvas);
 const undoStack = [];
 const redoStack = [];
 const MAX_HISTORY = 50;
-const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset'];
+const SERIALIZED_PROPS = ['name', 'sides', 'ratioLocked', 'lockUniScaling', 'points', 'pathOffset', 'boxHeight'];
 let isHistoryProcessing = false;
 let isInitializing = true;
 
@@ -266,10 +290,11 @@ function bindPaletteDrag(item, getPayload) {
 
 document.querySelectorAll('.palette-card[data-type]').forEach((item) => {
   const type = item.dataset.type || item.getAttribute('data-type');
-  bindPaletteDrag(item, () => ({
-    shapeType: type === 'circle' ? 'circle' : 'polygon',
-    sides: 4
-  }));
+  bindPaletteDrag(item, () => (
+    type === 'text'
+      ? { shapeType: 'text' }
+      : { shapeType: type === 'circle' ? 'circle' : 'polygon', sides: 4 }
+  ));
 });
 
 const dropTarget = document.querySelector('.canvas-wrapper') || canvas.wrapperEl;
@@ -287,7 +312,9 @@ dropTarget.addEventListener('drop', async (e) => {
   try {
     payload = JSON.parse(raw);
   } catch {
-    payload = { shapeType: raw === 'circle' ? 'circle' : 'polygon', sides: 4 };
+    payload = raw === 'text'
+      ? { shapeType: 'text' }
+      : { shapeType: raw === 'circle' ? 'circle' : 'polygon', sides: 4 };
   }
 
   const pointer = canvas.getPointer(e);
@@ -395,6 +422,9 @@ window.addEventListener('keydown', (e) => {
   if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) {
     return;
   }
+  if (canvas.getActiveObject()?.isEditing) {
+    return;
+  }
   if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
     deleteSelected();
@@ -436,22 +466,103 @@ canvas.on('object:rotating', () => {
   updatePropertiesPanel();
 });
 
+function isWithinCanvasBounds(target) {
+  const bound = getShapeBounds(target);
+  return (
+    bound.left >= -0.5 &&
+    bound.top >= -0.5 &&
+    bound.left + bound.width <= CANVAS_BASE_WIDTH + 0.5 &&
+    bound.top + bound.height <= CANVAS_BASE_HEIGHT + 0.5
+  );
+}
+
+function clampScalingToCanvas(target, anchor, originX, originY, applyFraction) {
+  if (isWithinCanvasBounds(target)) return;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 10; i++) {
+    const mid = (lo + hi) / 2;
+    applyFraction(mid);
+    target.setPositionByOrigin(anchor, originX, originY);
+    if (isWithinCanvasBounds(target)) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  applyFraction(lo);
+  target.setPositionByOrigin(anchor, originX, originY);
+}
+
+function isPointerPastAnchor(target, pointer, originX, originY) {
+  if (!pointer) return { pastX: false, pastY: false };
+  const local = target.toLocalPoint(new fabric.Point(pointer.x, pointer.y), originX, originY);
+  return {
+    pastX: (originX === 'left' && local.x <= 0) || (originX === 'right' && local.x >= 0),
+    pastY: (originY === 'top' && local.y <= 0) || (originY === 'bottom' && local.y >= 0)
+  };
+}
+
 canvas.on('object:scaling', (e) => {
   if (!e.transform) return;
   const target = e.target;
   const { originX, originY } = e.transform;
   const anchor = target.getPointByOrigin(originX, originY);
+  const { pastX, pastY } = isPointerPastAnchor(target, e.pointer, originX, originY);
   const minSize = 20;
-  let clamped = false;
+
+  if (target.type === 'textbox') {
+    const start = target._transformStart || { width: target.width, height: target.height, boxHeight: target.boxHeight || target.height };
+    const prev = target._lastValidBox || { width: start.width, boxHeight: start.boxHeight };
+    const minW = Math.max(40, target.getMinWidth());
+    target.initDimensions();
+    const minH = target.calcTextHeight();
+    const local = e.pointer
+      ? target.toLocalPoint(new fabric.Point(e.pointer.x, e.pointer.y), originX, originY)
+      : null;
+
+    let desiredW = start.width;
+    let desiredH = start.boxHeight;
+
+    if (local) {
+      if (['tl', 'tr', 'bl', 'br', 'ml', 'mr'].includes(e.transform.corner)) {
+        const rawW = originX === 'left' ? local.x : -local.x;
+        desiredW = Math.max(minW, rawW);
+      }
+      if (['tl', 'tr', 'bl', 'br', 'mt', 'mb'].includes(e.transform.corner)) {
+        const rawH = originY === 'top' ? local.y : -local.y;
+        desiredH = Math.max(minH, rawH);
+      }
+    }
+
+    const applyBox = (w, h) => {
+      target.set({ width: w, boxHeight: h, scaleX: 1, scaleY: 1, flipX: false, flipY: false });
+      target.initDimensions();
+    };
+
+    applyBox(desiredW, desiredH);
+    target.setPositionByOrigin(anchor, originX, originY);
+    clampScalingToCanvas(target, anchor, originX, originY, (t) => {
+      applyBox(prev.width + (desiredW - prev.width) * t, prev.boxHeight + (desiredH - prev.boxHeight) * t);
+    });
+    if (isWithinCanvasBounds(target)) {
+      target._lastValidBox = { width: target.width, boxHeight: target.boxHeight };
+    }
+    updatePropertiesPanel();
+    return;
+  }
+
+  const prevScaleX = target._lastValidScale?.scaleX ?? target.scaleX;
+  const prevScaleY = target._lastValidScale?.scaleY ?? target.scaleY;
 
   if (target.type === 'polygon') {
-    if (target.width * target.scaleX < minSize) {
+    if (target.flipX || pastX || target.width * target.scaleX < minSize) {
+      target.flipX = false;
       target.scaleX = minSize / target.width;
-      clamped = true;
     }
-    if (target.height * target.scaleY < minSize) {
+    if (target.flipY || pastY || target.height * target.scaleY < minSize) {
+      target.flipY = false;
       target.scaleY = minSize / target.height;
-      clamped = true;
     }
     if (['ml', 'mr', 'mt', 'mb'].includes(e.transform?.corner)) {
       target.ratioLocked = false;
@@ -459,13 +570,13 @@ canvas.on('object:scaling', (e) => {
       if (propRatioLock) propRatioLock.checked = false;
     }
   } else if (target.type === 'ellipse') {
-    if (target.rx * target.scaleX < minSize / 2) {
+    if (target.flipX || pastX || target.rx * target.scaleX < minSize / 2) {
+      target.flipX = false;
       target.scaleX = (minSize / 2) / target.rx;
-      clamped = true;
     }
-    if (target.ry * target.scaleY < minSize / 2) {
+    if (target.flipY || pastY || target.ry * target.scaleY < minSize / 2) {
+      target.flipY = false;
       target.scaleY = (minSize / 2) / target.ry;
-      clamped = true;
     }
     if (['ml', 'mr', 'mt', 'mb'].includes(e.transform?.corner)) {
       target.ratioLocked = false;
@@ -474,8 +585,43 @@ canvas.on('object:scaling', (e) => {
     }
   }
 
-  if (clamped) {
-    target.setPositionByOrigin(anchor, originX, originY);
+  const targetScaleX = target.scaleX;
+  const targetScaleY = target.scaleY;
+  target.setPositionByOrigin(anchor, originX, originY);
+  clampScalingToCanvas(target, anchor, originX, originY, (t) => {
+    target.set({
+      scaleX: prevScaleX + (targetScaleX - prevScaleX) * t,
+      scaleY: prevScaleY + (targetScaleY - prevScaleY) * t
+    });
+  });
+
+  if (isWithinCanvasBounds(target)) {
+    target._lastValidScale = { scaleX: target.scaleX, scaleY: target.scaleY };
+  }
+  updatePropertiesPanel();
+});
+
+canvas.on('object:resizing', (e) => {
+  if (!e.transform || !e.target || e.target.type !== 'textbox') return;
+  const target = e.target;
+  const { originX, originY } = e.transform;
+  const anchor = target.getPointByOrigin(originX, originY);
+  const { pastX } = isPointerPastAnchor(target, e.pointer, originX, originY);
+  const prevW = target._lastValidBox?.width ?? target.width;
+  const minW = Math.max(40, target.getMinWidth());
+  const desiredW = pastX ? minW : Math.max(minW, target.width);
+
+  target.set({ width: desiredW });
+  target.initDimensions();
+  target.setPositionByOrigin(anchor, originX, originY);
+
+  clampScalingToCanvas(target, anchor, originX, originY, (t) => {
+    target.set({ width: prevW + (desiredW - prevW) * t });
+    target.initDimensions();
+  });
+
+  if (isWithinCanvasBounds(target)) {
+    target._lastValidBox = { width: target.width, boxHeight: target.boxHeight || target.height };
   }
   updatePropertiesPanel();
 });
@@ -483,12 +629,24 @@ canvas.on('object:scaling', (e) => {
 canvas.on('before:transform', (e) => {
   const target = e.transform?.target;
   if (target) {
-    if (['ml', 'mr', 'mt', 'mb'].includes(e.transform.corner)) {
-      target.ratioLocked = false;
-      target.lockUniScaling = false;
-      if (propRatioLock) propRatioLock.checked = false;
-    } else if (target.ratioLocked !== false) {
-      target.lockUniScaling = true;
+    target._transformStart = {
+      width: target.width,
+      height: target.height,
+      boxHeight: target.boxHeight || target.height,
+      scaleX: target.scaleX,
+      scaleY: target.scaleY
+    };
+    target._lastValidScale = { scaleX: target.scaleX, scaleY: target.scaleY };
+    target._lastValidBox = { width: target.width, boxHeight: target.boxHeight || target.height };
+
+    if (target.type !== 'textbox') {
+      if (['ml', 'mr', 'mt', 'mb'].includes(e.transform.corner)) {
+        target.ratioLocked = false;
+        target.lockUniScaling = false;
+        if (propRatioLock) propRatioLock.checked = false;
+      } else if (target.ratioLocked !== false) {
+        target.lockUniScaling = true;
+      }
     }
   }
 });
@@ -515,11 +673,63 @@ canvas.on('object:modified', (e) => {
       scaleX: 1,
       scaleY: 1
     });
+  } else if (target.type === 'textbox') {
+    target.initDimensions();
+    const minH = target.calcTextHeight();
+    target.set({
+      width: Math.max(40, Math.round(target.width)),
+      boxHeight: target.boxHeight > minH ? Math.round(target.boxHeight) : 0,
+      scaleX: 1,
+      scaleY: 1
+    });
+    target.initDimensions();
   }
   clampToBounds(target);
   canvas.requestRenderAll();
   saveState();
   updatePropertiesPanel();
+});
+
+function enforceTextboxVerticalLimit(target) {
+  if (!target || target.type !== 'textbox') return true;
+  target.initDimensions();
+  if (target.height * (target.scaleY || 1) <= CANVAS_BASE_HEIGHT) {
+    target._lastValidText = target.text;
+    return true;
+  }
+  if (target._lastValidText !== undefined) {
+    target.set('text', target._lastValidText);
+    if (target.hiddenTextarea) {
+      target.hiddenTextarea.value = target._lastValidText;
+    }
+    target.initDimensions();
+    canvas.requestRenderAll();
+  }
+  return false;
+}
+
+canvas.on('text:editing:entered', (e) => {
+  if (e.target) {
+    e.target._lastValidText = e.target.text;
+  }
+});
+
+canvas.on('text:changed', (e) => {
+  const target = e.target;
+  if (!target) return;
+  enforceTextboxVerticalLimit(target);
+  if (propText && document.activeElement !== propText) {
+    propText.value = target.text || '';
+  }
+  clampToBounds(target);
+});
+
+canvas.on('text:editing:exited', (e) => {
+  if (e.target) {
+    clampToBounds(e.target);
+  }
+  updatePropertiesPanel();
+  saveState();
 });
 
 canvas.on('selection:created', () => {
@@ -659,6 +869,15 @@ const noSel = document.getElementById('no-selection');
 const selProp = document.getElementById('selection-properties');
 const propName = document.getElementById('prop-name');
 const propShapeType = document.getElementById('prop-shape-type');
+const shapeTypeGroup = document.getElementById('prop-shape-type-group');
+const dimensionsGroup = document.getElementById('prop-dimensions-group');
+const textGroup = document.getElementById('prop-text-group');
+const propText = document.getElementById('prop-text');
+const propFontSize = document.getElementById('prop-font-size');
+const propTextAlign = document.getElementById('prop-text-align');
+const propTextColor = document.getElementById('prop-text-color');
+const propTextBg = document.getElementById('prop-text-bg');
+const presetGroup = document.getElementById('prop-preset-group');
 const propPreview = document.getElementById('prop-preview');
 const propWidth = document.getElementById('prop-width');
 const propLength = document.getElementById('prop-length');
@@ -689,6 +908,8 @@ function updatePreview(active) {
     const prx = Math.max(2, (w * scale - 1) / 2);
     const pry = Math.max(2, (h * scale - 1) / 2);
     propPreview.innerHTML = `<svg width="${maxW}" height="${maxH}" viewBox="0 0 ${maxW} ${maxH}" fill="none"><ellipse cx="${maxW / 2}" cy="${maxH / 2}" rx="${prx}" ry="${pry}" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/></svg>`;
+  } else if (active.type === 'textbox') {
+    propPreview.innerHTML = `<svg width="${maxW}" height="${maxH}" viewBox="0 0 ${maxW} ${maxH}" fill="none"><rect x="2" y="1" width="${maxW - 4}" height="${maxH - 2}" rx="2" fill="#f8fafc" stroke="#475569" stroke-width="1.2" stroke-dasharray="2.5 1.5"/><path d="M8 5H16M12 5V11" stroke="#475569" stroke-width="1.4" stroke-linecap="round"/></svg>`;
   }
 }
 
@@ -762,6 +983,22 @@ function setShapeDimension(active, isWidth, val) {
     } else {
       active.set(isWidth ? 'rx' : 'ry', val / 2);
       active.set(isWidth ? 'scaleX' : 'scaleY', 1);
+    }
+  } else if (active.type === 'textbox') {
+    if (isWidth) {
+      const minW = Math.max(40, active.getMinWidth());
+      const newW = Math.max(minW, Math.min(CANVAS_BASE_WIDTH, Math.round(val)));
+      active.set({ width: newW, scaleX: 1, scaleY: 1 });
+      active.initDimensions();
+      if (document.activeElement !== propWidth) propWidth.value = formatUnits(pxToUnits(active.width));
+      if (document.activeElement !== propLength) propLength.value = formatUnits(pxToUnits(active.height));
+    } else {
+      active.initDimensions();
+      const minH = active.calcTextHeight();
+      const newH = Math.max(minH, Math.min(CANVAS_BASE_HEIGHT, Math.round(val)));
+      active.set({ boxHeight: newH > minH ? newH : 0, scaleX: 1, scaleY: 1 });
+      active.initDimensions();
+      if (document.activeElement !== propLength) propLength.value = formatUnits(pxToUnits(active.height));
     }
   }
   active.setCoords();
@@ -848,7 +1085,7 @@ if (propName) {
     const active = canvas.getActiveObject();
     if (!active) return;
     const trimmed = propName.value.trim();
-    const fallback = active.type === 'polygon' ? 'Polygon' : 'Circle';
+    const fallback = active.type === 'textbox' ? 'Text' : (active.type === 'polygon' ? 'Polygon' : 'Circle');
     active.name = trimmed || fallback;
     propName.value = active.name;
     saveState();
@@ -928,6 +1165,96 @@ if (propRotation) {
   });
 }
 
+if (propText) {
+  propText.addEventListener('input', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.type !== 'textbox') return;
+    active.set('text', propText.value);
+    if (!enforceTextboxVerticalLimit(active)) {
+      propText.value = active.text || '';
+    }
+    active.setCoords();
+    clampToBounds(active);
+    canvas.requestRenderAll();
+  });
+  propText.addEventListener('change', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.type !== 'textbox') return;
+    if (!propText.value.trim()) {
+      propText.value = 'Text';
+      active.set('text', 'Text');
+    }
+    enforceTextboxVerticalLimit(active);
+    canvas.requestRenderAll();
+    saveState();
+  });
+}
+
+if (propFontSize) {
+  const applyFontSize = (finalize) => {
+    const active = canvas.getActiveObject();
+    if (!active || active.type !== 'textbox') return;
+    let val = parseInt(propFontSize.value, 10);
+    if (isNaN(val)) {
+      if (finalize) {
+        val = 16;
+        propFontSize.value = '16';
+      } else {
+        return;
+      }
+    }
+    const prevFontSize = active.fontSize || 16;
+    val = Math.max(8, Math.min(120, val));
+    active.set('fontSize', val);
+    active.initDimensions();
+    if (active.height * (active.scaleY || 1) > CANVAS_BASE_HEIGHT) {
+      active.set('fontSize', prevFontSize);
+      active.initDimensions();
+      if (finalize) propFontSize.value = String(prevFontSize);
+      return;
+    }
+    if (finalize) propFontSize.value = String(val);
+    active.setCoords();
+    clampToBounds(active);
+    canvas.requestRenderAll();
+  };
+  propFontSize.addEventListener('input', () => applyFontSize(false));
+  propFontSize.addEventListener('change', () => {
+    applyFontSize(true);
+    saveState();
+  });
+}
+
+if (propTextAlign) {
+  propTextAlign.addEventListener('change', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.type !== 'textbox') return;
+    active.set('textAlign', propTextAlign.value);
+    canvas.requestRenderAll();
+    saveState();
+  });
+}
+
+if (propTextColor) {
+  propTextColor.addEventListener('input', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.type !== 'textbox') return;
+    active.set('fill', propTextColor.value);
+    canvas.requestRenderAll();
+  });
+  propTextColor.addEventListener('change', () => saveState());
+}
+
+if (propTextBg) {
+  propTextBg.addEventListener('change', () => {
+    const active = canvas.getActiveObject();
+    if (!active || active.type !== 'textbox') return;
+    active.set('backgroundColor', propTextBg.checked ? 'rgba(255, 255, 255, 0.9)' : '');
+    canvas.requestRenderAll();
+    saveState();
+  });
+}
+
 function updatePropertiesPanel() {
   const active = canvas.getActiveObject();
   if (!noSel || !selProp) return;
@@ -937,37 +1264,64 @@ function updatePropertiesPanel() {
   selProp.style.display = isSingle ? 'flex' : 'none';
   if (!isSingle) return;
 
+  const isText = active.type === 'textbox';
   const isPolygon = active.type === 'polygon';
   const isCircle = active.type === 'ellipse';
 
   if (document.activeElement !== propName) {
-    propName.value = active.name || (isPolygon ? 'Polygon' : 'Circle');
+    propName.value = active.name || (isText ? 'Text' : (isPolygon ? 'Polygon' : 'Circle'));
   }
-  if (propShapeType) {
-    propShapeType.value = isPolygon ? 'polygon' : 'circle';
-  }
+
+  if (shapeTypeGroup) shapeTypeGroup.style.display = isText ? 'none' : 'flex';
+  if (dimensionsGroup) dimensionsGroup.style.display = 'flex';
+  if (textGroup) textGroup.style.display = isText ? 'flex' : 'none';
+  if (presetGroup) presetGroup.style.display = isText ? 'none' : 'flex';
 
   const w = (isCircle ? active.rx * 2 : active.width) * active.scaleX;
   const h = (isCircle ? active.ry * 2 : active.height) * active.scaleY;
   if (document.activeElement !== propWidth) propWidth.value = formatUnits(pxToUnits(w));
   if (document.activeElement !== propLength) propLength.value = formatUnits(pxToUnits(h));
 
-  if (sidesGroup) sidesGroup.style.display = isPolygon ? 'flex' : 'none';
-  if (ratioGroup) ratioGroup.style.display = 'flex';
-
-  if (isPolygon && propSides) {
-    if (active.sides === undefined) active.sides = 4;
-    if (document.activeElement !== propSides) {
-      propSides.value = active.sides;
+  if (isText) {
+    if (sidesGroup) sidesGroup.style.display = 'none';
+    if (ratioGroup) ratioGroup.style.display = 'none';
+    if (propText && document.activeElement !== propText) {
+      propText.value = active.text || '';
     }
-  }
-
-  if (propRatioLock) {
-    if (active.ratioLocked === undefined) {
-      active.ratioLocked = true;
-      active.lockUniScaling = true;
+    if (propFontSize && document.activeElement !== propFontSize) {
+      propFontSize.value = Math.round(active.fontSize || 16);
     }
-    propRatioLock.checked = active.ratioLocked !== false;
+    if (propTextAlign) {
+      propTextAlign.value = active.textAlign || 'center';
+    }
+    if (propTextColor) {
+      propTextColor.value = typeof active.fill === 'string' && active.fill.startsWith('#') ? active.fill : '#24222d';
+    }
+    if (propTextBg) {
+      propTextBg.checked = Boolean(active.backgroundColor);
+    }
+  } else {
+    if (propShapeType) {
+      propShapeType.value = isPolygon ? 'polygon' : 'circle';
+    }
+
+    if (sidesGroup) sidesGroup.style.display = isPolygon ? 'flex' : 'none';
+    if (ratioGroup) ratioGroup.style.display = 'flex';
+
+    if (isPolygon && propSides) {
+      if (active.sides === undefined) active.sides = 4;
+      if (document.activeElement !== propSides) {
+        propSides.value = active.sides;
+      }
+    }
+
+    if (propRatioLock) {
+      if (active.ratioLocked === undefined) {
+        active.ratioLocked = true;
+        active.lockUniScaling = true;
+      }
+      propRatioLock.checked = active.ratioLocked !== false;
+    }
   }
 
   if (propRotation && document.activeElement !== propRotation) {
@@ -1007,11 +1361,34 @@ function getRegularPolygonPoints(sides, width, height) {
 }
 
 function createShape(x, y, config = {}) {
+  const angle = Number(config.rotation ?? config.angle ?? 0);
+
+  if (config.shapeType === 'text') {
+    const tb = new fabric.Textbox(config.text || 'Text', {
+      left: x,
+      top: y,
+      width: config.width || 160,
+      boxHeight: config.boxHeight || 0,
+      angle,
+      originX: 'center',
+      originY: 'center',
+      fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+      fontSize: Number(config.fontSize) || 16,
+      fill: config.fill || '#24222d',
+      textAlign: config.textAlign || 'center',
+      backgroundColor: config.backgroundColor !== undefined ? config.backgroundColor : 'rgba(255, 255, 255, 0.9)',
+      editable: true,
+      objectCaching: false,
+      name: config.name || 'Text'
+    });
+    tb.setControlsVisibility({ mt: true, mb: true });
+    return tb;
+  }
+
   const shapeType = config.shapeType === 'circle' ? 'circle' : 'polygon';
   const width = config.width || (shapeType === 'circle' ? 60 : 70);
   const height = config.height || (shapeType === 'circle' ? 60 : 70);
   const ratioLocked = config.ratioLocked !== false;
-  const angle = Number(config.rotation ?? config.angle ?? 0);
 
   if (shapeType === 'circle') {
     return new fabric.Ellipse({
@@ -1663,7 +2040,7 @@ function setPresetStatus(text, stateClass = '') {
 
 async function saveSelectedAsPreset() {
   const active = canvas.getActiveObject();
-  if (!active || active.type === 'activeSelection') return;
+  if (!active || active.type === 'activeSelection' || active.type === 'textbox') return;
 
   const isPolygon = active.type === 'polygon';
   const payload = {
