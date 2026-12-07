@@ -112,7 +112,7 @@ function makeEventMemberItem(member, onRemove, canManage) {
   return item;
 }
 
-function taskItem(task, currentUserId, onToggle, onDelete, onEdit) {
+function taskItem(task, currentUserId, onToggle, onEdit) {
   const item = createElement("li", "task-item");
   item.classList.toggle("is-overdue", isOverdue(task));
   item.classList.toggle("is-complete", Boolean(task.completed_at));
@@ -140,13 +140,9 @@ function taskItem(task, currentUserId, onToggle, onDelete, onEdit) {
   avatar.title = `Assigned to ${assigneeLabel}`;
   avatar.setAttribute("aria-label", `Assigned to ${assigneeLabel}`);
 
-  const remove = createElement("button", "task-delete", "×");
-  remove.type = "button";
-  remove.setAttribute("aria-label", `Delete task ${task.title}`);
-  remove.addEventListener("click", () => onDelete(task, remove));
-  item.append(checkbox, content, avatar, remove);
+  item.append(checkbox, content, avatar);
   item.addEventListener("click", (event) => {
-    if (!event.target.closest(".task-checkbox, .task-delete, .task-open-edit")) onEdit(task, content);
+    if (!event.target.closest(".task-checkbox, .task-open-edit")) onEdit(task, content);
   });
   return item;
 }
@@ -216,7 +212,7 @@ export async function createTaskPanel(container) {
       return;
     }
     const list = createElement("ul", "task-list");
-    for (const task of visibleTasks) list.append(taskItem(task, currentUserId, toggleTask, removeTask, openEditTask));
+    for (const task of visibleTasks) list.append(taskItem(task, currentUserId, toggleTask, openEditTask));
     listArea.replaceChildren(list);
   }
 
@@ -435,17 +431,6 @@ export async function createTaskPanel(container) {
     } catch {
       checkbox.checked = !checkbox.checked;
       checkbox.disabled = false;
-    }
-  }
-
-  async function removeTask(task, button) {
-    if (!window.confirm(`Delete “${task.title}”?`)) return;
-    button.disabled = true;
-    try {
-      await requestJson(`/api/tasks/${task.id}`, { method: "DELETE" });
-      await refreshTasks();
-    } catch {
-      button.disabled = false;
     }
   }
 
