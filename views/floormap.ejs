@@ -21,24 +21,28 @@
     </div>
   </header>
 
-  <main class="page" data-event-id="<%= initialEventId || '' %>" data-floormap-id="<%= initialFloormapId || '' %>">
+  <main class="page" data-event-id="<%= initialEventId || '' %>" data-floormap-id="<%= initialFloormapId || '' %>" data-can-edit="<%= canEdit !== false ? 'true' : 'false' %>">
     <a class="event-back" id="back-to-planner" href="/">← Back to event planner</a>
     <div class="page-header">
       <h1>Venue floor plan</h1>
       <div class="floormap-header-controls">
-        <select id="floormap-select" class="floormap-select" aria-label="Load floor plan or template">
-          <option value="">Load saved...</option>
-        </select>
-        <input id="floormap-name" type="text" class="floormap-name-input" value="Untitled Floor Plan" placeholder="Floor plan name" autocomplete="off">
-        <span id="save-status" class="save-status">Unsaved</span>
-        <button type="button" id="btn-new" class="toolbar-btn" title="Start a blank floor plan">New</button>
-        <button type="button" id="btn-save" class="toolbar-btn toolbar-btn-primary" title="Save (Ctrl+S)">Save</button>
-        <button type="button" id="btn-save-template" class="toolbar-btn" title="Save a reusable template copy">Save as Template</button>
+        <% if (canEdit !== false) { %>
+          <select id="floormap-select" class="floormap-select" aria-label="Load floor plan or template">
+            <option value="">Load saved...</option>
+          </select>
+        <% } %>
+        <input id="floormap-name" type="text" class="floormap-name-input" value="Untitled Floor Plan" placeholder="Floor plan name" autocomplete="off"<% if (canEdit === false) { %> readonly<% } %>>
+        <span id="save-status" class="save-status"><%= canEdit === false ? "View only" : "Unsaved" %></span>
+        <% if (canEdit !== false) { %>
+          <button type="button" id="btn-new" class="toolbar-btn" title="Start a blank floor plan">New</button>
+          <button type="button" id="btn-save" class="toolbar-btn toolbar-btn-primary" title="Save (Ctrl+S)">Save</button>
+          <button type="button" id="btn-save-template" class="toolbar-btn" title="Save a reusable template copy">Save as Template</button>
+        <% } %>
       </div>
     </div>
 
     <div class="floormap-layout">
-      <aside class="panel sidebar">
+      <aside class="panel sidebar"<% if (canEdit === false) { %> hidden<% } %>>
         <div class="sidebar-tabs" role="tablist">
           <button type="button" class="sidebar-tab is-active" data-tab="objects" role="tab" aria-selected="true">Objects</button>
           <button type="button" class="sidebar-tab" data-tab="presets" role="tab" aria-selected="false">Presets</button>

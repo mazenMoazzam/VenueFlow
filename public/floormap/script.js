@@ -2970,9 +2970,14 @@ const btnSaveTemplate = document.getElementById('btn-save-template');
 const btnExportPdf = document.getElementById('btn-export-pdf');
 
 const initialEventId = pageEl?.dataset.eventId ? Number(pageEl.dataset.eventId) : null;
+const canEditFloormap = pageEl?.dataset.canEdit !== 'false';
 let currentFloormapId = pageEl?.dataset.floormapId ? Number(pageEl.dataset.floormapId) : null;
 let currentIsTemplate = !initialEventId;
 let hasUnsavedChanges = false;
+
+if (!canEditFloormap && canvas) {
+  canvas.selection = false;
+}
 
 function setSaveStatus(text, stateClass = '') {
   if (!saveStatusEl) return;
@@ -2981,6 +2986,7 @@ function setSaveStatus(text, stateClass = '') {
 }
 
 function markUnsaved() {
+  if (!canEditFloormap) return;
   hasUnsavedChanges = true;
   setSaveStatus('Unsaved');
 }
@@ -3072,12 +3078,23 @@ async function loadFloormap(id) {
       recomputeRoomMetrics({ rescaleObjects: false });
     }
     canvas.loadFromJSON(data.canvas_data, () => {
-      canvas.getObjects().forEach(applyBorderControls);
+      canvas.getObjects().forEach((obj) => {
+        applyBorderControls(obj);
+        if (!canEditFloormap) {
+          obj.set({ selectable: false, evented: false });
+        }
+      });
+      if (!canEditFloormap) {
+        canvas.selection = false;
+      }
       enforceLayerOrder();
       resizeCanvas();
       finishCanvasLoad();
-      hasUnsavedChanges = isTemplateIntoEvent;
-      setSaveStatus(isTemplateIntoEvent ? 'Template loaded (unsaved)' : 'Saved', isTemplateIntoEvent ? '' : 'is-saved');
+      hasUnsavedChanges = canEditFloormap ? isTemplateIntoEvent : false;
+      setSaveStatus(
+        !canEditFloormap ? 'View only' : (isTemplateIntoEvent ? 'Template loaded (unsaved)' : 'Saved'),
+        !canEditFloormap ? '' : (isTemplateIntoEvent ? '' : 'is-saved')
+      );
       refreshObjectLists();
     });
   } catch (err) {
@@ -3087,6 +3104,7 @@ async function loadFloormap(id) {
 }
 
 async function saveFloormap({ saveAsNewTemplate = false } = {}) {
+  if (!canEditFloormap) return;
   const name = floormapNameInput?.value.trim() || 'Untitled Floor Plan';
   const isCreatingNew = saveAsNewTemplate || !currentFloormapId;
   const isTemplate = saveAsNewTemplate ? true : currentIsTemplate;

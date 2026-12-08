@@ -99,7 +99,7 @@ app.get("/floormap", requireAuth, async (req, res, next) => {
       }
     }
 
-    res.render("floormap", { event, initialEventId, initialFloormapId });
+    res.render("floormap", { event, initialEventId, initialFloormapId, canEdit: true });
   } catch (error) {
     next(error);
   }
