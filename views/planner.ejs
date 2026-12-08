@@ -232,9 +232,12 @@
           <div><dt>Status</dt><dd id="event-details-status">—</dd></div>
         </dl>
         <div class="event-visual-section" id="event-visual-section" hidden>
-          <div class="event-visual-tabs" id="event-visual-tabs" role="tablist" hidden>
-            <button class="event-visual-tab is-active" id="event-tab-map" type="button" role="tab" aria-selected="true">Location map</button>
-            <button class="event-visual-tab" id="event-tab-floorplan" type="button" role="tab" aria-selected="false">Floor plan</button>
+          <div class="event-visual-header" id="event-visual-header">
+            <div class="event-visual-tabs" id="event-visual-tabs" role="tablist" hidden>
+              <button class="event-visual-tab is-active" id="event-tab-map" type="button" role="tab" aria-selected="true">Location map</button>
+              <button class="event-visual-tab" id="event-tab-floorplan" type="button" role="tab" aria-selected="false">Floor plan</button>
+            </div>
+            <button class="button button-secondary event-share-page-btn" id="event-fp-share-btn" type="button">Generate Shareable Page</button>
           </div>
           <button class="event-location-map" id="event-location-map" type="button" aria-label="Show larger map" hidden>
             <span class="event-map-status" id="event-location-map-status">Loading map…</span>

@@ -31,6 +31,7 @@ if (detailsDialog) {
   const fpDialogMeta = document.getElementById("event-fp-dialog-meta");
   const fpLargeEl = document.getElementById("event-fp-large");
   const fpOpenEditorLink = document.getElementById("event-fp-open-editor");
+  const fpShareBtn = document.getElementById("event-fp-share-btn");
   const closeFpDialogBtn = document.getElementById("close-event-fp-dialog");
   const guestsList = document.getElementById("event-guests-list");
   const guestsEmpty = document.getElementById("event-guests-empty");
@@ -551,6 +552,18 @@ if (detailsDialog) {
   if (fpDialog) {
     fpDialog.addEventListener("click", (event) => {
       if (event.target === fpDialog) fpDialog.close();
+    });
+  }
+  if (fpShareBtn) {
+    fpShareBtn.addEventListener("click", async () => {
+      if (!selectedEvent?.id) return;
+      const shareUrl = `${window.location.origin}/events/${encodeURIComponent(selectedEvent.id)}/share`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+      } catch {
+        // Clipboard permission optional; still open the shareable page
+      }
+      window.open(shareUrl, "_blank", "noopener");
     });
   }
 

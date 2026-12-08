@@ -14,7 +14,7 @@ const eventPagesRouter = require("./routes/eventPages");
 const authRouter = require("./routes/auth");
 const rsvpRouter = require("./routes/rsvp");
 const { requireAuth } = require("./middleware/auth");
-const { pool, initializeDatabase, listEventsForUser, listTasksForUser, findEventForUser } = require("./db");
+const { pool, initializeDatabase, listEventsForUser, listTasksForUser, findEventForUser, findAccessibleEvent, findFloormapForUser } = require("./db");
 const { isPositiveInteger } = require("./routes/validation");
 
 const app = express();
@@ -86,12 +86,13 @@ app.get("/floormap", requireAuth, async (req, res, next) => {
     let initialFloormapId = isPositiveInteger(req.query.id) ? Number(req.query.id) : null;
 
     if (isPositiveInteger(req.query.eventId)) {
-      event = await findEventForUser(req.query.eventId, req.user.id);
-      if (event) {
-        initialEventId = event.id;
-        if (!initialFloormapId && event.floorplan_id) {
-          initialFloormapId = event.floorplan_id;
-        }
+      event = await findAccessibleEvent(req.query.eventId, req.user.id);
+      if (!event) {
+        return res.status(404).send("Event not found or you do not have access.");
+      }
+      initialEventId = event.id;
+      if (!initialFloormapId && event.floorplan_id) {
+        initialFloormapId = event.floorplan_id;
       }
     }
 
@@ -101,6 +102,59 @@ app.get("/floormap", requireAuth, async (req, res, next) => {
   }
 });
 
+app.get("/floormap/export", requireAuth, async (req, res, next) => {
+  try {
+    let event = null;
+    let initialEventId = null;
+    let initialFloormapId = isPositiveInteger(req.query.id) ? Number(req.query.id) : null;
+
+    if (isPositiveInteger(req.query.eventId)) {
+      event = await findAccessibleEvent(req.query.eventId, req.user.id);
+      if (!event) {
+        return res.status(404).send("Event not found or you do not have access.");
+      }
+      initialEventId = event.id;
+      if (!initialFloormapId && event.floorplan_id) {
+        initialFloormapId = event.floorplan_id;
+      }
+    }
+
+    res.render("floormap-export", {
+      event,
+      floormap: null,
+      initialEventId,
+      initialFloormapId,
+      isShareView: false
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/events/:id/share", requireAuth, async (req, res, next) => {
+  try {
+    const event = isPositiveInteger(req.params.id)
+      ? await findAccessibleEvent(req.params.id, req.user.id)
+      : null;
+    if (!event) {
+      return res.status(404).send("Event not found or you do not have access.");
+    }
+
+    const floormap = event.floorplan_id
+      ? await findFloormapForUser(event.floorplan_id, req.user.id)
+      : null;
+
+    res.render("floormap-export", {
+      event,
+      floormap,
+      initialEventId: event.id,
+      initialFloormapId: floormap ? floormap.id : null,
+      isShareView: true
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 app.use((_req, res) => {
   res.status(404).send("Page not found");
 });
