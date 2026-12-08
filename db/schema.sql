@@ -213,3 +213,21 @@ CREATE TABLE IF NOT EXISTS event_notes (
 );
 
 CREATE INDEX IF NOT EXISTS event_notes_event_id_idx ON event_notes(event_id);
+
+CREATE TABLE IF NOT EXISTS schedule_items (
+  id BIGSERIAL PRIMARY KEY,
+  event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  starts_at TIMESTAMPTZ NOT NULL,
+  ends_at TIMESTAMPTZ,
+  location TEXT,
+  audience TEXT NOT NULL DEFAULT 'everyone'
+    CHECK (audience IN ('everyone', 'attendees', 'staff')),
+  details TEXT,
+  created_by_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (ends_at IS NULL OR ends_at >= starts_at)
+);
+
+CREATE INDEX IF NOT EXISTS schedule_items_event_id_idx ON schedule_items(event_id, starts_at);
