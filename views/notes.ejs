@@ -28,6 +28,7 @@
         <p class="notes-event-name">
           <%= event.name %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %>
           · <a href="/events/<%= event.id %>/budget">Budget</a>
+          · <a href="/events/<%= event.id %>/schedule">Schedule</a>
         </p>
       </div>
 

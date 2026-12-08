@@ -13,6 +13,7 @@ if (detailsDialog) {
   const eventPageLink = document.getElementById("open-event-page");
   const budgetLink = document.getElementById("open-event-budget");
   const notesLink = document.getElementById("open-event-notes");
+  const scheduleLink = document.getElementById("open-event-schedule");
   const mapButton = document.getElementById("event-location-map");
   const mapPreview = document.getElementById("event-location-map-image");
   const mapPreviewStatus = document.getElementById("event-location-map-status");
@@ -288,6 +289,7 @@ if (detailsDialog) {
       eventPageLink.href = `/events/${encodeURIComponent(event.id)}`;
       budgetLink.href = `/events/${encodeURIComponent(event.id)}/budget`;
       notesLink.href = `/events/${encodeURIComponent(event.id)}/notes`;
+      scheduleLink.href = `/events/${encodeURIComponent(event.id)}/schedule`;
       detailsMessage.hidden = true;
       detailsContent.hidden = false;
       loadGuests(event.id);

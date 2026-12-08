@@ -26,7 +26,7 @@
       <div class="budget-header">
         <div>
           <h1>Budget</h1>
-          <p class="budget-event-name"><%= event.name %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %> · <a href="/events/<%= event.id %>/notes">Notes</a></p>
+          <p class="budget-event-name"><%= event.name %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %> · <a href="/events/<%= event.id %>/notes">Notes</a> · <a href="/events/<%= event.id %>/schedule">Schedule</a></p>
         </div>
         <div class="budget-scenario-controls">
           <label class="form-field">
