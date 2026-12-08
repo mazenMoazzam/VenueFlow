@@ -224,7 +224,12 @@ body {
 .event-guests-form label { display: grid; gap: 4px; font-size: 12px; font-weight: 500; }
 .event-guests-form input { height: 36px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 6px; font: inherit; }
 .event-details-shared[hidden] { display: none; }
-.event-details-actions { display: flex; align-items: center; gap: 8px; margin-top: 26px; }
+.event-details-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--color-border); }
+.event-details-links-label { margin-right: 4px; color: var(--color-muted); font-size: 12px; font-weight: 500; }
+.event-details-links .button { padding: 6px 12px; font-size: 13px; }
+.event-details-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.event-details-actions .button, .event-details-links .button { white-space: nowrap; }
+.event-details-actions .button[hidden] { display: none; }
 .event-details-action-spacer { flex: 1; }
 .event-details-message { margin: 16px 24px 0; color: var(--color-muted); }
 .event-delete-confirm { text-align: center; }
