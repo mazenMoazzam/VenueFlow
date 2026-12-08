@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Schedule · <%= event.name %> · VenueFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/forms.css" />
+    <link rel="stylesheet" href="/schedule.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark">✳</span> Venueflow</a>
+
+      <div class="topbar-user">
+        <span class="topbar-user-name"><%= user.display_name %></span>
+        <form method="POST" action="/logout">
+          <button class="button-secondary" type="submit">Log out</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="page schedule-page" id="schedule-page" data-event-id="<%= event.id %>" data-can-edit="<%= event.can_edit ? "true" : "false" %>">
+      <a class="event-back" href="/events/<%= event.id %>">← Back to event</a>
+
+      <div class="schedule-header">
+        <h1>Schedule</h1>
+        <p class="schedule-event-name">
+          <%= event.name %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %>
+          · <a href="/events/<%= event.id %>/budget">Budget</a>
+          · <a href="/events/<%= event.id %>/notes">Notes</a>
+        </p>
+      </div>
+
+      <p class="schedule-message" id="schedule-message" role="status">Loading schedule…</p>
+
+      <div class="schedule-layout<% if (!event.can_edit) { %> is-read-only<% } %>" id="schedule-layout" hidden>
+        <% if (event.can_edit) { %>
+          <section class="panel schedule-form-panel" aria-labelledby="schedule-form-title">
+            <h2 class="panel-title" id="schedule-form-title">Add to schedule</h2>
+            <form class="schedule-form" id="schedule-form" novalidate>
+              <ul class="form-errors" id="schedule-errors" role="alert" hidden></ul>
+              <label class="form-field">
+                <span>Title</span>
+                <input name="title" maxlength="120" placeholder="e.g. Doors open" required />
+              </label>
+              <div class="schedule-form-row">
+                <label class="form-field">
+                  <span>Starts</span>
+                  <input name="starts_at" type="datetime-local" required />
+                </label>
+                <label class="form-field">
+                  <span>Ends <em>(optional)</em></span>
+                  <input name="ends_at" type="datetime-local" />
+                </label>
+              </div>
+              <label class="form-field">
+                <span>Who it's for</span>
+                <select name="audience">
+                  <option value="everyone">Everyone (attendees and staff)</option>
+                  <option value="attendees">Attendees</option>
+                  <option value="staff">Staff only</option>
+                </select>
+              </label>
+              <label class="form-field">
+                <span>Location <em>(optional)</em></span>
+                <input name="location" maxlength="200" placeholder="e.g. Main hall" />
+              </label>
+              <label class="form-field">
+                <span>Details <em>(optional)</em></span>
+                <textarea name="details" rows="3" maxlength="2000" placeholder="e.g. Check-in table by the entrance"></textarea>
+              </label>
+              <p class="schedule-form-hint">Staff-only items are hidden from guests on the RSVP page.</p>
+              <div class="schedule-form-actions">
+                <button class="button button-secondary" id="cancel-schedule-edit" type="button" hidden>Cancel</button>
+                <button class="button button-primary" id="save-schedule-item" type="submit">Add item</button>
+              </div>
+            </form>
+          </section>
+        <% } %>
+
+        <section class="schedule-list-section" aria-label="Event schedule">
+          <div class="schedule-filters" id="schedule-filters" role="group" aria-label="Show schedule for"></div>
+          <div class="panel schedule-list-panel" id="schedule-list-panel"></div>
+        </section>
+      </div>
+    </main>
+
+    <script type="module" src="/schedule.js"></script>
+  </body>
+</html>
