@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><%= invitation ? invitation.event_name : "Invitation" %> · VenueFlow</title>
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/schedule.css" />
   </head>
   <body>
     <header class="topbar">
@@ -45,8 +46,15 @@
             <button class="button-secondary" type="submit" name="status" value="declined">I can't make it</button>
           </form>
           <p class="rsvp-note">You can change your response with this same link.</p>
+          <% if (scheduleItems.length) { %>
+            <section class="rsvp-schedule" aria-labelledby="rsvp-schedule-heading">
+              <h2 id="rsvp-schedule-heading">Schedule</h2>
+              <%- include("partials/schedule-list", { items: scheduleItems, showAudience: false }) %>
+            </section>
+          <% } %>
         <% } %>
       </section>
     </main>
+    <script type="module" src="/schedule-list.js"></script>
   </body>
 </html>
