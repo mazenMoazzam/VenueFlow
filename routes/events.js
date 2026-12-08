@@ -4,11 +4,13 @@ const {
   listEventsForUser,
   isEventOwner,
   canAccessEvent,
+  canEditEvent,
   findAccessibleEvent,
   updateEventForUser,
   deleteEventForUser,
   listEventMembers,
   addEventMember,
+  updateEventMemberRole,
   removeEventMember,
   createEventInvitation,
   listEventInvitations,
@@ -48,8 +50,12 @@ router.post("/:id/members", async (req, res, next) => {
     return res.status(404).json({ errors: ["Event not found"] });
   }
   const email = req.body?.email;
+  const role = req.body?.role === undefined ? "editor" : req.body.role;
   if (typeof email !== "string" || email.trim() === "") {
     return res.status(400).json({ errors: ["Enter the teammate's account email"] });
+  }
+  if (role !== "editor" && role !== "viewer") {
+    return res.status(400).json({ errors: ["Choose either editor or viewer access"] });
   }
 
   try {
@@ -60,11 +66,34 @@ router.post("/:id/members", async (req, res, next) => {
     if (!teammate || Number(teammate.id) === Number(req.user.id)) {
       return res.status(404).json({ errors: ["No other account was found for that email"] });
     }
-    const added = await addEventMember(req.params.id, req.user.id, email);
+    const added = await addEventMember(req.params.id, req.user.id, email, role);
     if (!added) {
-      return res.status(409).json({ errors: ["That teammate is already on this event"] });
+      return res.status(409).json({ errors: ["Could not add teammate"] });
     }
-    res.status(201).json({ id: teammate.id, email: teammate.email, display_name: teammate.display_name });
+    res.status(201).json({ id: teammate.id, email: teammate.email, display_name: teammate.display_name, role });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/:id/members/:memberId", async (req, res, next) => {
+  if (!isPositiveInteger(req.params.id) || !isPositiveInteger(req.params.memberId)) {
+    return res.status(404).json({ errors: ["Teammate not found"] });
+  }
+  const role = req.body?.role;
+  if (role !== "editor" && role !== "viewer") {
+    return res.status(400).json({ errors: ["Choose either editor or viewer access"] });
+  }
+
+  try {
+    if (!(await isEventOwner(req.params.id, req.user.id))) {
+      return res.status(404).json({ errors: ["Event not found"] });
+    }
+    const updated = await updateEventMemberRole(req.params.id, req.user.id, req.params.memberId, role);
+    if (!updated) {
+      return res.status(404).json({ errors: ["Teammate not found"] });
+    }
+    res.json(updated);
   } catch (error) {
     next(error);
   }
@@ -122,6 +151,9 @@ router.post("/:id/invitations", async (req, res, next) => {
   try {
     if (!(await canAccessEvent(req.params.id, req.user.id))) {
       return res.status(404).json({ errors: ["Event not found"] });
+    }
+    if (!(await canEditEvent(req.params.id, req.user.id))) {
+      return res.status(403).json({ errors: ["Viewers cannot invite guests"] });
     }
 
     const invitation = await createEventInvitation({
@@ -252,6 +284,9 @@ router.patch("/:id", async (req, res, next) => {
   try {
     if (!(await canAccessEvent(req.params.id, req.user.id))) {
       return res.status(404).json({ errors: ["Event not found"] });
+    }
+    if (!(await canEditEvent(req.params.id, req.user.id))) {
+      return res.status(403).json({ errors: ["Viewers cannot edit this event"] });
     }
 
     const event = await updateEventForUser(req.params.id, req.user.id, input);

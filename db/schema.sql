@@ -67,9 +67,14 @@ CREATE TABLE IF NOT EXISTS event_members (
   event_id BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   added_by_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'editor'
+    CHECK (role IN ('editor', 'viewer')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (event_id, user_id)
 );
+
+ALTER TABLE event_members
+  ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'editor';
 
 CREATE INDEX IF NOT EXISTS event_members_user_id_idx ON event_members(user_id);
 

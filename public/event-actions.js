@@ -354,6 +354,7 @@ if (detailsDialog) {
       fpDialogMeta.textContent = `${room.width} × ${room.length} ${room.unit} · ${objs.length} object${objs.length === 1 ? "" : "s"}`;
     }
     if (fpOpenEditorLink) {
+      fpOpenEditorLink.hidden = !selectedEvent?.can_edit;
       fpOpenEditorLink.href = selectedEvent?.id
         ? `/floormap?eventId=${encodeURIComponent(selectedEvent.id)}`
         : `/floormap?id=${encodeURIComponent(selectedFloormap.id)}`;
@@ -468,9 +469,14 @@ if (detailsDialog) {
       setText("event-details-attendees", event.expected_attendees === null ? null : Number(event.expected_attendees).toLocaleString());
       setText("event-details-budget", event.budget === null ? null : new Intl.NumberFormat(undefined, { style: "currency", currency: event.currency || "USD" }).format(Number(event.budget)));
       setText("event-details-status", formatStatus(event.status));
-      sharedNote.textContent = `Shared with you by ${event.owner_name}. You can edit the details; only the owner can delete this event.`;
+      const canEdit = event.can_edit !== false;
+      sharedNote.textContent = canEdit
+        ? `Shared with you by ${event.owner_name}. You can edit the details; only the owner can delete this event.`
+        : `Shared with you by ${event.owner_name} (view only).`;
       sharedNote.hidden = event.is_owner;
+      editButton.hidden = !canEdit;
       deleteButton.hidden = !event.is_owner;
+      if (guestsForm) guestsForm.hidden = !canEdit;
       eventPageLink.href = `/events/${encodeURIComponent(event.id)}`;
       budgetLink.href = `/events/${encodeURIComponent(event.id)}/budget`;
       notesLink.href = `/events/${encodeURIComponent(event.id)}/notes`;

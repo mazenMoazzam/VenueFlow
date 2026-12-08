@@ -120,14 +120,17 @@ async function listEventsForUser(userId) {
     `
       SELECT events.*,
              (events.owner_user_id = $1) AS is_owner,
-             owner.display_name AS owner_name
+             owner.display_name AS owner_name,
+             CASE
+               WHEN events.owner_user_id = $1 THEN 'owner'
+               ELSE COALESCE(member.role, 'viewer')
+             END AS role,
+             (events.owner_user_id = $1 OR member.role = 'editor') AS can_edit
       FROM events
       JOIN users AS owner ON owner.id = events.owner_user_id
-      WHERE events.owner_user_id = $1
-         OR EXISTS (
-           SELECT 1 FROM event_members
-           WHERE event_members.event_id = events.id AND event_members.user_id = $1
-         )
+      LEFT JOIN event_members AS member
+        ON member.event_id = events.id AND member.user_id = $1
+      WHERE events.owner_user_id = $1 OR member.user_id IS NOT NULL
       ORDER BY events.starts_at
     `,
     [userId]
@@ -167,11 +170,30 @@ async function canAccessEvent(eventId, userId) {
   return result.rowCount > 0;
 }
 
+async function canEditEvent(eventId, userId) {
+  const result = await pool.query(
+    `
+      SELECT 1
+      FROM events
+      WHERE id = $1 AND owner_user_id = $2
+      UNION
+      SELECT 1
+      FROM event_members
+      WHERE event_id = $1 AND user_id = $2 AND role = 'editor'
+      LIMIT 1
+    `,
+    [eventId, userId]
+  );
+
+  return result.rowCount > 0;
+}
+
 async function listEventMembers(eventId, userId) {
   const result = await pool.query(
     `
       SELECT users.id, users.display_name, users.email,
-             (events.owner_user_id = users.id) AS is_owner
+             TRUE AS is_owner,
+             'owner' AS role
       FROM events
       JOIN users ON users.id = events.owner_user_id
       WHERE events.id = $1
@@ -180,7 +202,9 @@ async function listEventMembers(eventId, userId) {
           WHERE event_members.event_id = events.id AND event_members.user_id = $2
         ))
       UNION
-      SELECT users.id, users.display_name, users.email, FALSE AS is_owner
+      SELECT users.id, users.display_name, users.email,
+             FALSE AS is_owner,
+             event_members.role AS role
       FROM event_members
       JOIN users ON users.id = event_members.user_id
       WHERE event_members.event_id = $1
@@ -200,21 +224,47 @@ async function listEventMembers(eventId, userId) {
   return result.rows;
 }
 
-async function addEventMember(eventId, ownerUserId, email) {
+async function addEventMember(eventId, ownerUserId, email, role = "editor") {
+  const normalizedRole = role === "viewer" ? "viewer" : "editor";
   const result = await pool.query(
     `
-      INSERT INTO event_members (event_id, user_id, added_by_user_id)
-      SELECT events.id, users.id, $2
+      INSERT INTO event_members (event_id, user_id, added_by_user_id, role)
+      SELECT events.id, users.id, $2, $4
       FROM events
       JOIN users ON LOWER(users.email) = LOWER($3)
       WHERE events.id = $1 AND events.owner_user_id = $2 AND users.id <> $2
-      ON CONFLICT (event_id, user_id) DO NOTHING
-      RETURNING user_id
+      ON CONFLICT (event_id, user_id) DO UPDATE
+        SET role = EXCLUDED.role
+      RETURNING user_id, role
     `,
-    [eventId, ownerUserId, email.trim()]
+    [eventId, ownerUserId, email.trim(), normalizedRole]
   );
 
   return result.rowCount > 0;
+}
+
+async function updateEventMemberRole(eventId, ownerUserId, memberUserId, role) {
+  if (role !== "editor" && role !== "viewer") {
+    return null;
+  }
+
+  const result = await pool.query(
+    `
+      UPDATE event_members
+      SET role = $4
+      WHERE event_id = $1
+        AND user_id = $3
+        AND user_id <> $2
+        AND EXISTS (
+          SELECT 1 FROM events
+          WHERE events.id = $1 AND events.owner_user_id = $2
+        )
+      RETURNING event_id, user_id, role
+    `,
+    [eventId, ownerUserId, memberUserId, role]
+  );
+
+  return result.rows[0] || null;
 }
 
 async function removeEventMember(eventId, ownerUserId, memberUserId) {
@@ -348,14 +398,18 @@ async function findAccessibleEvent(eventId, userId) {
     `
       SELECT events.*,
              (events.owner_user_id = $2) AS is_owner,
-             owner.display_name AS owner_name
+             owner.display_name AS owner_name,
+             CASE
+               WHEN events.owner_user_id = $2 THEN 'owner'
+               ELSE COALESCE(member.role, 'viewer')
+             END AS role,
+             (events.owner_user_id = $2 OR member.role = 'editor') AS can_edit
       FROM events
       JOIN users AS owner ON owner.id = events.owner_user_id
+      LEFT JOIN event_members AS member
+        ON member.event_id = events.id AND member.user_id = $2
       WHERE events.id = $1
-        AND (events.owner_user_id = $2 OR EXISTS (
-          SELECT 1 FROM event_members
-          WHERE event_members.event_id = events.id AND event_members.user_id = $2
-        ))
+        AND (events.owner_user_id = $2 OR member.user_id IS NOT NULL)
     `,
     [eventId, userId]
   );
@@ -379,7 +433,9 @@ async function updateEventForUser(eventId, userId, input) {
       WHERE id = $1
         AND (owner_user_id = $2 OR EXISTS (
           SELECT 1 FROM event_members
-          WHERE event_members.event_id = events.id AND event_members.user_id = $2
+          WHERE event_members.event_id = events.id
+            AND event_members.user_id = $2
+            AND event_members.role = 'editor'
         ))
       RETURNING *
     `,
@@ -462,14 +518,18 @@ async function updateTaskForUser(taskId, userId, { eventId, title, dueDate, assi
         AND original_event.id = tasks.event_id
         AND (original_event.owner_user_id = $2 OR EXISTS (
           SELECT 1 FROM event_members
-          WHERE event_members.event_id = original_event.id AND event_members.user_id = $2
+          WHERE event_members.event_id = original_event.id
+            AND event_members.user_id = $2
+            AND event_members.role = 'editor'
         ))
         AND EXISTS (
           SELECT 1 FROM events AS new_event
           WHERE new_event.id = $3
             AND (new_event.owner_user_id = $2 OR EXISTS (
               SELECT 1 FROM event_members
-              WHERE event_members.event_id = new_event.id AND event_members.user_id = $2
+              WHERE event_members.event_id = new_event.id
+                AND event_members.user_id = $2
+                AND event_members.role = 'editor'
             ))
         )
       RETURNING tasks.*
@@ -491,7 +551,9 @@ async function setTaskCompleted(taskId, userId, completed) {
         AND events.id = tasks.event_id
         AND (events.owner_user_id = $2 OR EXISTS (
           SELECT 1 FROM event_members
-          WHERE event_members.event_id = events.id AND event_members.user_id = $2
+          WHERE event_members.event_id = events.id
+            AND event_members.user_id = $2
+            AND event_members.role = 'editor'
         ))
       RETURNING tasks.*
     `,
@@ -510,7 +572,9 @@ async function deleteTaskForUser(taskId, userId) {
         AND events.id = tasks.event_id
         AND (events.owner_user_id = $2 OR EXISTS (
           SELECT 1 FROM event_members
-          WHERE event_members.event_id = events.id AND event_members.user_id = $2
+          WHERE event_members.event_id = events.id
+            AND event_members.user_id = $2
+            AND event_members.role = 'editor'
         ))
       RETURNING tasks.id
     `,
@@ -631,7 +695,19 @@ async function updateFloormapForUser(floormapId, userId, { name, isTemplate, can
     `
       UPDATE floormaps
       SET ${updates.join(", ")}
-      WHERE id = $1 AND owner_user_id = $2
+      WHERE id = $1
+        AND (
+          owner_user_id = $2
+          OR EXISTS (
+            SELECT 1
+            FROM events
+            JOIN event_members
+              ON event_members.event_id = events.id
+             AND event_members.user_id = $2
+             AND event_members.role = 'editor'
+            WHERE events.floorplan_id = floormaps.id
+          )
+        )
       RETURNING *
     `,
     params
@@ -853,14 +929,16 @@ async function deleteCustomObjectForUser(objectId, userId) {
   return result.rowCount > 0;
 }
 
-// Owners and teammates of an event can both manage its budget and notes.
+// Owners and editors of an event can manage its budget and notes.
 function budgetAccessCondition(eventColumn, userParam) {
   return `EXISTS (
     SELECT 1 FROM events
     WHERE events.id = ${eventColumn}
       AND (events.owner_user_id = ${userParam} OR EXISTS (
         SELECT 1 FROM event_members
-        WHERE event_members.event_id = events.id AND event_members.user_id = ${userParam}
+        WHERE event_members.event_id = events.id
+          AND event_members.user_id = ${userParam}
+          AND event_members.role = 'editor'
       ))
   )`;
 }
@@ -1166,8 +1244,10 @@ module.exports = {
   listEventsForUser,
   isEventOwner,
   canAccessEvent,
+  canEditEvent,
   listEventMembers,
   addEventMember,
+  updateEventMemberRole,
   removeEventMember,
   createEventInvitation,
   listEventInvitations,

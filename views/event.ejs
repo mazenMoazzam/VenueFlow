@@ -39,14 +39,18 @@
         <div>
           <h1><%= event.name %></h1>
           <p class="event-page-subtitle">
-            <%= statusLabel(event.status) %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %>
+            <%= statusLabel(event.status) %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %> (<%= event.can_edit ? "editor" : "viewer" %>)<% } %>
           </p>
         </div>
         <nav class="event-page-actions" aria-label="Event tools">
-          <a class="button button-secondary" href="/floormap?eventId=<%= event.id %>">Floor plan</a>
+          <% if (event.can_edit) { %>
+            <a class="button button-secondary" href="/floormap?eventId=<%= event.id %>">Floor plan</a>
+          <% } %>
           <a class="button button-secondary" href="/events/<%= event.id %>/budget">Budget</a>
           <a class="button button-secondary" href="/events/<%= event.id %>/notes">Notes</a>
-          <a class="button button-primary" href="/?edit=<%= event.id %>">Edit event</a>
+          <% if (event.can_edit) { %>
+            <a class="button button-primary" href="/?edit=<%= event.id %>">Edit event</a>
+          <% } %>
         </nav>
       </div>
 
@@ -92,7 +96,9 @@
             <% } else { %>
               <p class="panel-empty">No tasks for this event yet.</p>
             <% } %>
-            <a class="event-page-link" href="/">Manage tasks in the planner →</a>
+            <% if (event.can_edit) { %>
+              <a class="event-page-link" href="/">Manage tasks in the planner →</a>
+            <% } %>
           </section>
         </div>
 
@@ -103,7 +109,7 @@
               <% members.forEach((member) => { %>
                 <li>
                   <strong><%= member.display_name %></strong>
-                  <span><%= member.is_owner ? "Owner" : member.email %></span>
+                  <span><%= member.is_owner ? "Owner" : `${member.role === "viewer" ? "Viewer" : "Editor"} · ${member.email}` %></span>
                 </li>
               <% }) %>
             </ul>
