@@ -90,13 +90,16 @@ app.get("/floormap", requireAuth, async (req, res, next) => {
       if (!event) {
         return res.status(404).send("Event not found or you do not have access.");
       }
+      if (!event.can_edit) {
+        return res.redirect(`/events/${event.id}`);
+      }
       initialEventId = event.id;
       if (!initialFloormapId && event.floorplan_id) {
         initialFloormapId = event.floorplan_id;
       }
     }
 
-    res.render("floormap", { event, initialEventId, initialFloormapId });
+    res.render("floormap", { event, initialEventId, initialFloormapId, canEdit: true });
   } catch (error) {
     next(error);
   }

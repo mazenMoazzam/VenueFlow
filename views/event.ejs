@@ -17,8 +17,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><%= event.name %> · VenueFlow</title>
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/create-event.css" />
     <link rel="stylesheet" href="/forms.css" />
     <link rel="stylesheet" href="/tasks.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
   </head>
   <body>
     <header class="topbar">
@@ -32,21 +34,25 @@
       </div>
     </header>
 
-    <main class="page event-page">
+    <main class="page event-page" data-event-id="<%= event.id %>" data-floorplan-id="<%= event.floorplan_id || '' %>" data-has-location="<%= event.location ? 'true' : 'false' %>" data-can-edit="<%= event.can_edit ? 'true' : 'false' %>">
       <a class="event-back" href="/">← Back to event planner</a>
 
       <div class="event-page-header">
         <div>
           <h1><%= event.name %></h1>
           <p class="event-page-subtitle">
-            <%= statusLabel(event.status) %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %>
+            <%= statusLabel(event.status) %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %> (<%= event.can_edit ? "editor" : "viewer" %>)<% } %>
           </p>
         </div>
         <nav class="event-page-actions" aria-label="Event tools">
-          <a class="button button-secondary" href="/floormap?eventId=<%= event.id %>">Floor plan</a>
+          <% if (event.can_edit) { %>
+            <a class="button button-secondary" href="/floormap?eventId=<%= event.id %>">Floor plan</a>
+          <% } %>
           <a class="button button-secondary" href="/events/<%= event.id %>/budget">Budget</a>
           <a class="button button-secondary" href="/events/<%= event.id %>/notes">Notes</a>
-          <a class="button button-primary" href="/?edit=<%= event.id %>">Edit event</a>
+          <% if (event.can_edit) { %>
+            <a class="button button-primary" href="/?edit=<%= event.id %>">Edit event</a>
+          <% } %>
         </nav>
       </div>
 
@@ -62,11 +68,32 @@
               <div><dt>Expected attendees</dt><dd><%= event.expected_attendees === null ? "—" : Number(event.expected_attendees).toLocaleString("en-US") %></dd></div>
               <div><dt>Budget</dt><dd><%= budgetLabel %></dd></div>
             </dl>
-            <% if (event.location) { %>
-              <a class="event-location-map event-page-map" id="event-page-map" href="<%= mapsUrl %>" target="_blank" rel="noopener" aria-label="Open <%= event.location %> in Google Maps">
-                <span class="event-map-status" id="event-page-map-status">Loading map…</span>
-                <img src="/api/places/map?size=small&location=<%= encodeURIComponent(event.location) %>" alt="Map of <%= event.location %>" />
-              </a>
+            <% if (event.location || event.floorplan_id) { %>
+              <div class="event-visual-section" id="event-visual-section">
+                <% if (event.location && event.floorplan_id) { %>
+                  <div class="event-visual-tabs" id="event-visual-tabs" role="tablist">
+                    <button class="event-visual-tab is-active" id="event-page-tab-map" type="button" role="tab" aria-selected="true">Location map</button>
+                    <button class="event-visual-tab" id="event-page-tab-floorplan" type="button" role="tab" aria-selected="false">Floor plan</button>
+                  </div>
+                <% } %>
+                <% if (event.location) { %>
+                  <a class="event-location-map event-page-map" id="event-page-map" href="<%= mapsUrl %>" target="_blank" rel="noopener" aria-label="Open <%= event.location %> in Google Maps">
+                    <span class="event-map-status" id="event-page-map-status">Loading map…</span>
+                    <img src="/api/places/map?size=small&location=<%= encodeURIComponent(event.location) %>" alt="Map of <%= event.location %>" />
+                  </a>
+                <% } %>
+                <% if (event.floorplan_id) { %>
+                  <button class="event-fp-preview-card" id="event-page-fp-card" type="button" aria-label="Show larger floor plan"<% if (event.location) { %> hidden<% } %>>
+                    <div class="event-fp-preview-header">
+                      <span class="event-fp-preview-title" id="event-page-fp-title">Floor plan</span>
+                      <span class="event-fp-preview-meta" id="event-page-fp-meta">Loading…</span>
+                    </div>
+                    <div class="event-fp-preview-box">
+                      <canvas id="event-page-fp-preview" width="440" height="240"></canvas>
+                    </div>
+                  </button>
+                <% } %>
+              </div>
             <% } %>
           </section>
 
@@ -92,7 +119,9 @@
             <% } else { %>
               <p class="panel-empty">No tasks for this event yet.</p>
             <% } %>
-            <a class="event-page-link" href="/">Manage tasks in the planner →</a>
+            <% if (event.can_edit) { %>
+              <a class="event-page-link" href="/">Manage tasks in the planner →</a>
+            <% } %>
           </section>
         </div>
 
@@ -103,7 +132,7 @@
               <% members.forEach((member) => { %>
                 <li>
                   <strong><%= member.display_name %></strong>
-                  <span><%= member.is_owner ? "Owner" : member.email %></span>
+                  <span><%= member.is_owner ? "Owner" : `${member.role === "viewer" ? "Viewer" : "Editor"} · ${member.email}` %></span>
                 </li>
               <% }) %>
             </ul>
@@ -132,6 +161,24 @@
         </aside>
       </div>
     </main>
+
+    <dialog class="event-details-dialog event-map-dialog" id="event-page-fp-dialog" aria-labelledby="event-page-fp-dialog-title">
+      <div class="event-dialog-header">
+        <div>
+          <h2 id="event-page-fp-dialog-title">Floor plan</h2>
+          <p class="event-fp-preview-meta" id="event-page-fp-dialog-meta"></p>
+        </div>
+        <button class="dialog-close" id="close-event-page-fp-dialog" type="button" aria-label="Close floor plan">×</button>
+      </div>
+      <div class="event-map-content">
+        <div class="event-fp-dialog-frame">
+          <canvas id="event-page-fp-large" width="840" height="560"></canvas>
+        </div>
+        <% if (event.can_edit) { %>
+          <a class="button button-secondary" href="/floormap?eventId=<%= event.id %>">Open in Floor Plan Editor</a>
+        <% } %>
+      </div>
+    </dialog>
 
     <script type="module" src="/event-page.js"></script>
   </body>

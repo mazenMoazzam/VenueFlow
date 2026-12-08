@@ -26,6 +26,7 @@ const filtersHost = document.getElementById("notes-filters");
 const listHost = document.getElementById("notes-list");
 
 let notes = [];
+let canEditNotes = true;
 let activeFilter = new URL(window.location.href).searchParams.get("category") || "all";
 let editingNoteId = null;
 
@@ -83,11 +84,13 @@ function noteCard(note) {
   const header = createElement("div", "note-card-header");
   header.append(createElement("span", "note-category", CATEGORY_LABELS.get(note.category) || note.category));
   const actions = createElement("div", "note-card-actions");
-  const edit = createElement("button", "note-link-button", "Edit");
-  edit.type = "button";
-  edit.setAttribute("aria-label", `Edit ${note.title}`);
-  edit.addEventListener("click", () => startEditing(note));
-  actions.append(edit);
+  if (note.can_edit !== false && canEditNotes) {
+    const edit = createElement("button", "note-link-button", "Edit");
+    edit.type = "button";
+    edit.setAttribute("aria-label", `Edit ${note.title}`);
+    edit.addEventListener("click", () => startEditing(note));
+    actions.append(edit);
+  }
   if (note.can_delete) {
     const remove = createElement("button", "note-link-button is-danger", "Delete");
     remove.type = "button";
@@ -149,6 +152,8 @@ function setFilter(value) {
 async function loadNotes() {
   const data = await requestJson(`/api/notes/events/${encodeURIComponent(eventId)}`);
   notes = data.notes;
+  canEditNotes = data.event?.can_edit !== false;
+  if (form) form.hidden = !canEditNotes;
   if (activeFilter !== "all" && !CATEGORY_LABELS.has(activeFilter)) activeFilter = "all";
   render();
 }

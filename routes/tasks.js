@@ -1,6 +1,7 @@
 const express = require("express");
 const {
   canAccessEvent,
+  canEditEvent,
   listEventMembers,
   createTask,
   listTasksForUser,
@@ -54,6 +55,9 @@ router.post("/", async (req, res, next) => {
     if (!(await canAccessEvent(input.event_id, req.user.id))) {
       return res.status(404).json({ errors: ["Event not found"] });
     }
+    if (!(await canEditEvent(input.event_id, req.user.id))) {
+      return res.status(403).json({ errors: ["Viewers cannot modify tasks"] });
+    }
 
     const members = await listEventMembers(input.event_id, req.user.id);
     const assigneeId = isMissing(input.assigned_to_user_id)
@@ -93,6 +97,9 @@ router.put("/:id", async (req, res, next) => {
   try {
     if (!(await canAccessEvent(input.event_id, req.user.id))) {
       return res.status(404).json({ errors: ["Event not found"] });
+    }
+    if (!(await canEditEvent(input.event_id, req.user.id))) {
+      return res.status(403).json({ errors: ["Viewers cannot modify tasks"] });
     }
 
     const assigneeId = isMissing(input.assigned_to_user_id)

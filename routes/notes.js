@@ -37,8 +37,12 @@ function validateNoteInput(input) {
 }
 
 // Anyone on the event can edit a note; only its author or the event owner can delete it.
-function withPermissions(note, userId, isEventOwner) {
-  return { ...note, can_delete: isEventOwner || Number(note.created_by_user_id) === Number(userId) };
+function withPermissions(note, userId, isEventOwner, canEdit = true) {
+  return {
+    ...note,
+    can_edit: Boolean(canEdit),
+    can_delete: Boolean(canEdit) && (isEventOwner || Number(note.created_by_user_id) === Number(userId))
+  };
 }
 
 router.get("/events/:eventId", async (req, res, next) => {
@@ -54,8 +58,8 @@ router.get("/events/:eventId", async (req, res, next) => {
 
     const notes = await listEventNotes(event.id);
     res.json({
-      event: { id: event.id, name: event.name, is_owner: event.is_owner },
-      notes: notes.map((note) => withPermissions(note, req.user.id, event.is_owner))
+      event: { id: event.id, name: event.name, is_owner: event.is_owner, role: event.role, can_edit: event.can_edit },
+      notes: notes.map((note) => withPermissions(note, req.user.id, event.is_owner, event.can_edit))
     });
   } catch (error) {
     next(error);
@@ -77,6 +81,9 @@ router.post("/events/:eventId", async (req, res, next) => {
     const event = await findAccessibleEvent(req.params.eventId, req.user.id);
     if (!event) {
       return res.status(404).json({ errors: ["Event not found"] });
+    }
+    if (!event.can_edit) {
+      return res.status(403).json({ errors: ["Viewers cannot add notes"] });
     }
 
     const note = await createEventNote(event.id, input, req.user.id);

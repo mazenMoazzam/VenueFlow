@@ -69,7 +69,9 @@ async function sendBudget(res, event) {
       budget: event.budget,
       currency: event.currency,
       expected_attendees: event.expected_attendees,
-      is_owner: event.is_owner
+      is_owner: event.is_owner,
+      role: event.role,
+      can_edit: event.can_edit
     },
     scenarios,
     items
@@ -112,6 +114,9 @@ router.post("/events/:eventId/scenarios", async (req, res, next) => {
     const event = await findAccessibleEvent(req.params.eventId, req.user.id);
     if (!event) {
       return res.status(404).json({ errors: ["Event not found"] });
+    }
+    if (!event.can_edit) {
+      return res.status(403).json({ errors: ["Viewers cannot edit this budget"] });
     }
 
     const scenario = await createBudgetScenario({

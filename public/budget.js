@@ -209,17 +209,22 @@ function itemRow(item, headcount) {
   row.append(createElement("td", `is-number ${difference === null ? "" : toneClass(difference)}`.trim(),
     difference === null ? "—" : signedMoney(difference)));
 
-  const actions = createElement("td", "budget-row-actions");
-  const edit = createElement("button", "budget-link-button", "Edit");
-  edit.type = "button";
-  edit.setAttribute("aria-label", `Edit ${item.category} ${item.description || ""}`.trim());
-  edit.addEventListener("click", () => startEditing(item));
-  const remove = createElement("button", "budget-link-button is-danger", "Delete");
-  remove.type = "button";
-  remove.setAttribute("aria-label", `Delete ${item.category} ${item.description || ""}`.trim());
-  remove.addEventListener("click", () => deleteItem(item, remove));
-  actions.append(edit, remove);
-  row.append(actions);
+  const canEdit = budget.event?.can_edit !== false;
+  if (canEdit) {
+    const actions = createElement("td", "budget-row-actions");
+    const edit = createElement("button", "budget-link-button", "Edit");
+    edit.type = "button";
+    edit.setAttribute("aria-label", `Edit ${item.category} ${item.description || ""}`.trim());
+    edit.addEventListener("click", () => startEditing(item));
+    const remove = createElement("button", "budget-link-button is-danger", "Delete");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Delete ${item.category} ${item.description || ""}`.trim());
+    remove.addEventListener("click", () => deleteItem(item, remove));
+    actions.append(edit, remove);
+    row.append(actions);
+  } else {
+    row.append(createElement("td", "budget-row-actions", "View only"));
+  }
   return row;
 }
 
@@ -519,6 +524,14 @@ function renderAttendance(items, attendance) {
 }
 
 function render() {
+  const canEdit = budget.event?.can_edit !== false;
+  if (itemForm) itemForm.hidden = !canEdit;
+  if (attendanceForm) attendanceForm.hidden = !canEdit;
+  if (renameButton) renameButton.hidden = !canEdit;
+  if (deleteScenarioButton) deleteScenarioButton.hidden = !canEdit;
+  const newScenarioButton = document.getElementById("new-scenario");
+  if (newScenarioButton) newScenarioButton.hidden = !canEdit;
+
   const items = itemsFor(currentScenarioId);
   const scenario = scenarioById(currentScenarioId);
   const attendance = attendanceFor(scenario);
