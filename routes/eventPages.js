@@ -1,5 +1,5 @@
 const express = require("express");
-const { listEventMembers, listEventInvitations, listTasksForUser } = require("../db");
+const { listEventMembers, listEventInvitations, listTasksForUser, listScheduleItems } = require("../db");
 const { requireEventAccess } = require("../middleware/eventAccess");
 
 const router = express.Router();
@@ -11,14 +11,16 @@ function renderEventView(view) {
 router.get("/:id", requireEventAccess, async (req, res, next) => {
   try {
     const { event } = res.locals;
-    const [members, invitations, tasks] = await Promise.all([
+    const [members, invitations, tasks, scheduleItems] = await Promise.all([
       listEventMembers(event.id, req.user.id),
       listEventInvitations(event.id, req.user.id),
-      listTasksForUser(req.user.id)
+      listTasksForUser(req.user.id),
+      listScheduleItems(event.id)
     ]);
 
     res.render("event", {
       members,
+      scheduleItems,
       invitations: invitations || [],
       tasks: tasks.filter((task) => String(task.event_id) === String(event.id))
     });
@@ -29,5 +31,6 @@ router.get("/:id", requireEventAccess, async (req, res, next) => {
 
 router.get("/:id/budget", requireEventAccess, renderEventView("budget"));
 router.get("/:id/notes", requireEventAccess, renderEventView("notes"));
+router.get("/:id/schedule", requireEventAccess, renderEventView("schedule"));
 
 module.exports = router;

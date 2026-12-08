@@ -1,5 +1,5 @@
 const express = require("express");
-const { findInvitationByToken, respondToInvitation } = require("../db");
+const { findInvitationByToken, respondToInvitation, listScheduleItems } = require("../db");
 
 const router = express.Router();
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
@@ -28,8 +28,10 @@ function statusLabel(status) {
 async function renderInvitation(res, token, { statusCode = 200, error = null, saved = false } = {}) {
   const invitation = TOKEN_PATTERN.test(token) ? await findInvitationByToken(token) : null;
   if (!invitation) {
-    return res.status(404).render("rsvp", { invitation: null, token, whenLabel: "", statusText: "", error: null, saved: false });
+    return res.status(404).render("rsvp", { invitation: null, token, whenLabel: "", statusText: "", error: null, saved: false, scheduleItems: [] });
   }
+
+  const scheduleItems = await listScheduleItems(invitation.event_id, { attendeesOnly: true });
 
   res.status(statusCode).render("rsvp", {
     invitation,
@@ -37,7 +39,8 @@ async function renderInvitation(res, token, { statusCode = 200, error = null, sa
     whenLabel: formatWhen(invitation.starts_at, invitation.ends_at),
     statusText: statusLabel(invitation.status),
     error,
-    saved
+    saved,
+    scheduleItems
   });
 }
 

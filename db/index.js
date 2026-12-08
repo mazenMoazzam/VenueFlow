@@ -929,7 +929,7 @@ async function deleteCustomObjectForUser(objectId, userId) {
   return result.rowCount > 0;
 }
 
-// Owners and editors of an event can manage its budget and notes.
+// Owners and editors of an event can manage its budget, notes and schedule.
 function budgetAccessCondition(eventColumn, userParam) {
   return `EXISTS (
     SELECT 1 FROM events
@@ -1233,6 +1233,80 @@ async function deleteEventNote(noteId) {
   return result.rowCount > 0;
 }
 
+// Guests only see items meant for everyone or for attendees; staff-only items stay internal.
+async function listScheduleItems(eventId, { attendeesOnly = false } = {}) {
+  const result = await pool.query(
+    `
+      SELECT *
+      FROM schedule_items
+      WHERE event_id = $1
+        AND ($2::boolean IS FALSE OR audience IN ('everyone', 'attendees'))
+      ORDER BY starts_at, ends_at NULLS FIRST, id
+    `,
+    [eventId, attendeesOnly]
+  );
+
+  return result.rows;
+}
+
+async function createScheduleItem(eventId, input, userId) {
+  const result = await pool.query(
+    `
+      INSERT INTO schedule_items (event_id, title, starts_at, ends_at, location, audience, details, created_by_user_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      RETURNING *
+    `,
+    [
+      eventId,
+      input.title.trim(),
+      input.starts_at,
+      input.ends_at || null,
+      trimOrNull(input.location),
+      input.audience,
+      trimOrNull(input.details),
+      userId
+    ]
+  );
+
+  return result.rows[0];
+}
+
+async function updateScheduleItemForUser(itemId, userId, input) {
+  const result = await pool.query(
+    `
+      UPDATE schedule_items
+      SET title = $3, starts_at = $4, ends_at = $5, location = $6, audience = $7, details = $8, updated_at = NOW()
+      WHERE id = $1 AND ${budgetAccessCondition("schedule_items.event_id", "$2")}
+      RETURNING *
+    `,
+    [
+      itemId,
+      userId,
+      input.title.trim(),
+      input.starts_at,
+      input.ends_at || null,
+      trimOrNull(input.location),
+      input.audience,
+      trimOrNull(input.details)
+    ]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function deleteScheduleItemForUser(itemId, userId) {
+  const result = await pool.query(
+    `
+      DELETE FROM schedule_items
+      WHERE id = $1 AND ${budgetAccessCondition("schedule_items.event_id", "$2")}
+      RETURNING id
+    `,
+    [itemId, userId]
+  );
+
+  return result.rowCount > 0;
+}
+
 module.exports = {
   pool,
   initializeDatabase,
@@ -1289,5 +1363,9 @@ module.exports = {
   findEventNoteForUser,
   createEventNote,
   updateEventNote,
-  deleteEventNote
+  deleteEventNote,
+  listScheduleItems,
+  createScheduleItem,
+  updateScheduleItemForUser,
+  deleteScheduleItemForUser
 };

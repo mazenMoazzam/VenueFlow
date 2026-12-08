@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="/create-event.css" />
     <link rel="stylesheet" href="/forms.css" />
     <link rel="stylesheet" href="/tasks.css" />
+    <link rel="stylesheet" href="/schedule.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
   </head>
   <body>
@@ -50,6 +51,7 @@
           <% } %>
           <a class="button button-secondary" href="/events/<%= event.id %>/budget">Budget</a>
           <a class="button button-secondary" href="/events/<%= event.id %>/notes">Notes</a>
+          <a class="button button-secondary" href="/events/<%= event.id %>/schedule">Schedule</a>
           <% if (event.can_edit) { %>
             <a class="button button-primary" href="/?edit=<%= event.id %>">Edit event</a>
           <% } %>
@@ -95,6 +97,19 @@
                 <% } %>
               </div>
             <% } %>
+          </section>
+
+          <section class="panel event-page-schedule" aria-labelledby="event-schedule-heading">
+            <div class="event-page-section-header">
+              <h2 class="panel-title" id="event-schedule-heading">Schedule</h2>
+              <span class="event-page-count"><%= scheduleItems.length %> <%= scheduleItems.length === 1 ? "item" : "items" %></span>
+            </div>
+            <% if (scheduleItems.length) { %>
+              <%- include("partials/schedule-list", { items: scheduleItems, showAudience: true }) %>
+            <% } else { %>
+              <p class="panel-empty">No schedule yet.</p>
+            <% } %>
+            <a class="event-page-link" href="/events/<%= event.id %>/schedule"><%= event.can_edit ? "Plan the schedule →" : "Open the schedule →" %></a>
           </section>
 
           <section class="panel event-page-tasks" aria-labelledby="event-tasks-heading">
@@ -181,5 +196,6 @@
     </dialog>
 
     <script type="module" src="/event-page.js"></script>
+    <script type="module" src="/schedule-list.js"></script>
   </body>
 </html>
