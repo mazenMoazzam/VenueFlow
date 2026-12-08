@@ -1,0 +1,18 @@
+<%
+  const audienceLabels = { everyone: "Everyone", attendees: "Attendees", staff: "Staff only" };
+%>
+<ol class="schedule-list" data-enhance>
+  <% items.forEach((item) => { %>
+    <li class="schedule-entry is-<%= item.audience %>" data-starts-at="<%= new Date(item.starts_at).toISOString() %>" data-ends-at="<%= item.ends_at ? new Date(item.ends_at).toISOString() : "" %>">
+      <span class="schedule-time"></span>
+      <div class="schedule-entry-body">
+        <div class="schedule-entry-heading">
+          <strong class="schedule-title"><%= item.title %></strong>
+          <% if (showAudience) { %><span class="schedule-audience is-<%= item.audience %>"><%= audienceLabels[item.audience] %></span><% } %>
+        </div>
+        <% if (item.location) { %><span class="schedule-location"><%= item.location %></span><% } %>
+        <% if (item.details) { %><p class="schedule-details"><%= item.details %></p><% } %>
+      </div>
+    </li>
+  <% }) %>
+</ol>
