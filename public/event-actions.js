@@ -56,8 +56,10 @@ if (detailsDialog) {
       : value;
   }
 
+  const detailsDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
   function formatDateTime(value) {
-    return value ? new Date(value).toLocaleString() : "—";
+    return value ? detailsDateFormat.format(new Date(value)) : "—";
   }
 
   function mapImageUrl(location, size) {
