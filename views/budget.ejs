@@ -21,12 +21,12 @@
     </header>
 
     <main class="page budget-page" id="budget-page" data-event-id="<%= event.id %>" data-currency="<%= event.currency || "USD" %>">
-      <a class="event-back" href="/">← Back to event planner</a>
+      <%- include("partials/event-subnav", { active: "budget" }) %>
 
       <div class="budget-header">
         <div>
           <h1>Budget</h1>
-          <p class="budget-event-name"><%= event.name %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %> · <a href="/events/<%= event.id %>/notes">Notes</a> · <a href="/events/<%= event.id %>/schedule">Schedule</a></p>
+          <p class="budget-event-name"><%= event.name %><% if (!event.is_owner) { %> · shared by <%= event.owner_name %><% } %></p>
         </div>
         <div class="budget-scenario-controls">
           <label class="form-field">

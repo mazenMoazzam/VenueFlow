@@ -1,0 +1,16 @@
+<%
+  const tabs = [
+    ["overview", "Overview", `/events/${event.id}`],
+    ["budget", "Budget", `/events/${event.id}/budget`],
+    ["notes", "Notes", `/events/${event.id}/notes`],
+    ["schedule", "Schedule", `/events/${event.id}/schedule`]
+  ];
+%>
+<nav class="event-subnav" aria-label="Event sections">
+  <a class="event-subnav-back" href="/">← All events</a>
+  <div class="event-subnav-tabs">
+    <% tabs.forEach(([key, label, href]) => { %>
+      <a class="event-subnav-tab<% if (key === active) { %> is-active<% } %>" href="<%= href %>"<% if (key === active) { %> aria-current="page"<% } %>><%= label %></a>
+    <% }) %>
+  </div>
+</nav>

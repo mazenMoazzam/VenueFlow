@@ -36,7 +36,7 @@
     </header>
 
     <main class="page event-page" data-event-id="<%= event.id %>" data-floorplan-id="<%= event.floorplan_id || '' %>" data-has-location="<%= event.location ? 'true' : 'false' %>" data-can-edit="<%= event.can_edit ? 'true' : 'false' %>">
-      <a class="event-back" href="/">← Back to event planner</a>
+      <%- include("partials/event-subnav", { active: "overview" }) %>
 
       <div class="event-page-header">
         <div>
@@ -48,11 +48,6 @@
         <nav class="event-page-actions" aria-label="Event tools">
           <% if (event.can_edit) { %>
             <a class="button button-secondary" href="/floormap?eventId=<%= event.id %>">Floor plan</a>
-          <% } %>
-          <a class="button button-secondary" href="/events/<%= event.id %>/budget">Budget</a>
-          <a class="button button-secondary" href="/events/<%= event.id %>/notes">Notes</a>
-          <a class="button button-secondary" href="/events/<%= event.id %>/schedule">Schedule</a>
-          <% if (event.can_edit) { %>
             <a class="button button-primary" href="/?edit=<%= event.id %>">Edit event</a>
           <% } %>
         </nav>
